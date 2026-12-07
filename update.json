@@ -1,10 +1,11 @@
 {
-  "versionCode": 39,
-  "versionName": "2.6.1",
-  "title": "流译 2.6.1（场景库跟随界面语言）",
-  "notes": "修复场景库的语言问题，其余同 2.6.0。\n\n• 没改过的内置场景，名称和描述都跟随界面语言；你改过的内容原样保留\n• 修复首次运行时的界面语言被冻进存储，并顺着场景名漏进发给模型的提示词\n\n2.4.1 升级上来的还包含 2.6.0 的全部改动：\n\n• 翻译服务与背景分析 AI 两页统一骨架，按钮按主次分层\n• 模型选择改为模型框右侧刷新图标 + 就地下拉\n• 悬浮窗控制按钮做小，收起后只留一根贴边小蓝条\n• 修复控制条自动隐藏失效与收起态拖不动\n• 新增中英双语界面；背景分析 AI 支持 OpenCode Zen 免费接入点\n• 仓库开源为 MIT，README 重写并补英文版\n\n安装包为 Debug 签名内测包，可覆盖安装同签名旧版。",
-  "apkName": "LiveTranslate-2.6.1.apk",
+  "versionCode": 41,
+  "versionName": "2.8.0",
+  "title": "流译 2.8.0（Gemini 4 Live、千问 3.8 与体验修复）",
+  "notes": "升级到 Gemini 4 Live 默认优先，同时支持千问 3.8 与多项稳定性/UI 改进。\n\n• 实时服务升级为 Gemini 4 Live（models/gemini-4-live-translate，TEXT 模态）默认优先，保留千问 3.8 LiveTranslate 可选切换与本场词对支持；移除 OpenCode Zen。\n• 修复系统强杀后孤儿历史记录无法删除，并支持启动时自动补齐结束时间；历史列表重构为 RecyclerView。\n• 新增 4 小时超长会话唤醒锁自动续期、Keystore 加解密失败保护与空 Key 防误判、以及应用内更新 APK SHA-256 强校验。\n• 设置与主页信息架构全面去噪，修复多项排版、图标拉伸与服务切换状态即时同步问题。\n\n安装包为 Debug 签名，可覆盖安装同签名旧版。",
+  "apkName": "LiveTranslate-2.8.0.apk",
+  "sha256": "61b093bc43e4003ead9daaf236782aee55152fcafe7abf8d5095de6d5751982c",
   "downloadUrls": [
-    "https://github.com/xieyuanqing/vtuber-live-translate/releases/download/v2.6.1/LiveTranslate-2.6.1.apk"
+    "https://github.com/xieyuanqing/vtuber-live-translate/releases/download/v2.8.0/LiveTranslate-2.8.0.apk"
   ]
 }
