@@ -26,6 +26,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import org.json.JSONObject
 import kotlin.math.sqrt
 
 /**
@@ -35,7 +36,7 @@ import kotlin.math.sqrt
  * - video：AudioPlaybackCapture 内录 + 悬浮字幕（YouTube / 其他 App）
  * - mic：麦克风同传，App 内字幕为主，有悬浮窗权限时也挂悬浮窗
  *
- * 链路：AudioRecord → PcmProcessor → GeminiLiveClient → SubtitleStabilizer → Overlay / TranscriptLogger
+ * 链路：AudioRecord → PcmProcessor → LiveTranslationClient → SubtitleStabilizer → Overlay / TranscriptLogger
  */
 class CaptureService : Service() {
 
@@ -46,6 +47,15 @@ class CaptureService : Service() {
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_RESULT_DATA = "resultData"
         /** [StatusBus.MODE_VIDEO] 或 [StatusBus.MODE_MIC] */
+        const val EXTRA_LIVE_PROVIDER = "liveProvider"
+        const val EXTRA_LIVE_ENDPOINT = "liveEndpoint"
+        const val EXTRA_LIVE_KEYS_ENC = "liveKeysEnc"
+        const val EXTRA_LIVE_SETUP = "liveSetup"
+        const val EXTRA_LIVE_PHRASES = "livePhrases"
+        const val EXTRA_ECHO_TARGET = "echoTarget"
+        const val EXTRA_ROTATE_MS = "rotateMs"
+        const val EXTRA_STAB_IDLE_MS = "stabIdleMs"
+        const val EXTRA_STAB_MAX_CHARS = "stabMaxChars"
         const val EXTRA_MODE = "mode"
         const val EXTRA_SESSION_PROMPT = "sessionPrompt"
         const val EXTRA_SOURCE_LANGUAGE = "sourceLanguage"
@@ -63,7 +73,8 @@ class CaptureService : Service() {
     private var projection: MediaProjection? = null
     private var audioRecord: AudioRecord? = null
     private var captureThread: Thread? = null
-    private var client: GeminiLiveClient? = null
+    private var client: LiveTranslationClient? = null
+    @Volatile private var sessionGeneration = 0
     private var overlay: SubtitleOverlay? = null
     private var logger: TranscriptLogger? = null
 
@@ -73,9 +84,9 @@ class CaptureService : Service() {
     private val jaTail = StringBuilder()
     private val zhLines = ArrayDeque<String>()
     private val sessionLines = ArrayDeque<String>()
-    private var lastConfirmedZh = ""
+    private var lastCommitSequence = 0L
     private var stabilizer: SubtitleStabilizer? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+    private var sessionWakeLock: CaptureWakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -134,17 +145,30 @@ class CaptureService : Service() {
             targetLanguageCode = targetLanguage,
             scenePresetId = scenePresetId,
         ).normalized()
-        val apiKeysSnapshot = SettingsStore.apiKeyList(this).toList()
-        if (apiKeysSnapshot.isEmpty()) {
+        val provider = LiveTranslationProvider.fromId(intent.getStringExtra(EXTRA_LIVE_PROVIDER))
+        val baseUrlSnapshot = intent.getStringExtra(EXTRA_LIVE_ENDPOINT).orEmpty()
+        val keysEncSnapshot = intent.getStringExtra(EXTRA_LIVE_KEYS_ENC).orEmpty()
+        val setupSnapshot = intent.getStringExtra(EXTRA_LIVE_SETUP).orEmpty()
+        val phrasesSnapshot = runCatching {
+            val json = JSONObject(intent.getStringExtra(EXTRA_LIVE_PHRASES).orEmpty())
+            json.keys().asSequence().associateWith { json.getString(it) }
+        }.getOrNull()
+        if (provider == null || baseUrlSnapshot.isBlank() || setupSnapshot.isBlank() || phrasesSnapshot == null) {
+            StatusBus.connState = "error:会话连接快照无效"
+            stopSelf()
+            return
+        }
+        if (!provider.hasApiKey(KeystoreCrypto.decrypt(keysEncSnapshot))) {
             StatusBus.connState = "error:未配置 API Key"
             stopSelf()
             return
         }
-        val baseUrlSnapshot = SettingsStore.baseUrl(this)
-        val echoSnapshot = SettingsStore.echoTargetLanguage(this)
-        val rotateMsSnapshot = SettingsStore.rotateSeconds(this) * 1000L
-        val idleMsSnapshot = SettingsStore.stabIdleMs(this).toLong()
-        val maxCharsSnapshot = SettingsStore.stabMaxChars(this)
+        val echoSnapshot = intent.getBooleanExtra(EXTRA_ECHO_TARGET, true)
+        val rotateMsSnapshot = intent.getLongExtra(EXTRA_ROTATE_MS, SettingsStore.DEFAULT_ROTATE_SECONDS * 1000L)
+        val idleMsSnapshot = intent.getLongExtra(EXTRA_STAB_IDLE_MS, SettingsStore.DEFAULT_STAB_IDLE_MS.toLong())
+        val maxCharsSnapshot = intent.getIntExtra(EXTRA_STAB_MAX_CHARS, SettingsStore.DEFAULT_STAB_MAX_CHARS)
+        val config = LiveTranslationConfig(provider, baseUrlSnapshot, keysEncSnapshot, targetLanguage,
+            sessionPrompt, echoSnapshot, rotateMsSnapshot, setupSnapshot, phrasesSnapshot)
         activeMode = mode
         StatusBus.captureMode = mode
 
@@ -165,12 +189,16 @@ class CaptureService : Service() {
             return
         }
 
-        // CPU 保活（屏幕大多亮着，但防 ROM 深度休眠）；上限 4 小时兜底
-        wakeLock = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "livetranslate:capture").apply {
-                setReferenceCounted(false)
-                acquire(4 * 60 * 60 * 1000L)
-            }
+        // CPU 保活。单次持有 4 小时，到期前续上，长会话不会在第 4 小时被休眠掐掉。
+        val lock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "livetranslate:capture")
+            .apply { setReferenceCounted(false) }
+        sessionWakeLock = CaptureWakeLock(
+            acquire = { timeoutMs -> lock.acquire(timeoutMs) },
+            releaseLock = { if (lock.isHeld) lock.release() },
+            postDelayed = { runnable, delayMs -> mainHandler.postDelayed(runnable, delayMs) },
+            removeCallbacks = { runnable -> mainHandler.removeCallbacks(runnable) },
+        ).also { it.start() }
 
         val record = if (mode == StatusBus.MODE_MIC) {
             createMicAudioRecord()
@@ -192,9 +220,11 @@ class CaptureService : Service() {
 
         StatusBus.reset()
         StatusBus.captureMode = mode
+        jaTail.setLength(0)
         zhLines.clear()
         sessionLines.clear()
-        lastConfirmedZh = ""
+        lastCommitSequence = 0L
+        val generation = ++sessionGeneration
         StatusBus.startSession(sessionPlan, sceneLabel = sessionSceneLabel)
         val sessionContext = intent.getStringExtra(EXTRA_SESSION_CONTEXT).orEmpty()
         logger = TranscriptLogger(
@@ -205,6 +235,7 @@ class CaptureService : Service() {
             title = intent.getStringExtra(EXTRA_SESSION_TITLE).orEmpty(),
             contextSummary = sessionContext,
         )
+        StatusBus.activeHistoryId = logger?.sessionId
         StatusBus.transcriptPath = logger?.pathHint ?: ""
 
         val useOverlay = mode == StatusBus.MODE_VIDEO || Settings.canDrawOverlays(this)
@@ -215,6 +246,7 @@ class CaptureService : Service() {
             mainHandler,
             idleCommitMs = idleMsSnapshot,
             maxCurrentChars = maxCharsSnapshot,
+            incremental = provider.preserveTextRepetitions,
         ) { confirmed, current ->
             overlay?.maybeReapplyStyle()
             overlay?.setLines(confirmed, current)
@@ -222,6 +254,7 @@ class CaptureService : Service() {
         }
         if (useOverlay) {
             mainHandler.post {
+                if (generation != sessionGeneration) return@post
                 val shown = overlay?.show() == true
                 if (!shown) {
                     overlay = null
@@ -233,19 +266,9 @@ class CaptureService : Service() {
             }
         }
 
-        val c = GeminiLiveClient(
-            keyProvider = {
-                apiKeysSnapshot.random().also { key ->
-                    StatusBus.currentKeyLabel = "key#${apiKeysSnapshot.indexOf(key) + 1}/${apiKeysSnapshot.size}"
-                }
-            },
-            baseUrl = baseUrlSnapshot,
-            prompt = sessionPrompt,
-            targetLang = sessionPlan.targetLanguageCode,
-            echoTargetLanguage = echoSnapshot,
-            rotateAfterMs = rotateMsSnapshot,
-            listener = object : GeminiLiveClient.Listener {
+        val liveListener = object : LiveTranslationClient.Listener {
                 override fun onState(state: String) {
+                    if (generation != sessionGeneration) return
                     StatusBus.connState = state
                     val color = when {
                         state == "ready" -> "#4CAF50"
@@ -253,23 +276,36 @@ class CaptureService : Service() {
                         state == "stopped" -> "#9E9E9E"
                         else -> "#FFC107"
                     }
-                    mainHandler.post { overlay?.setStateColor(color) }
+                    mainHandler.post { if (generation == sessionGeneration) overlay?.setStateColor(color) }
                 }
 
                 override fun onInputText(text: String) {
+                    if (generation != sessionGeneration) return
                     logger?.logJa(text)
-                    appendTail(jaTail, text)
-                    StatusBus.jaTail = jaTail.toString()
-                    StatusBus.updateSessionSource(StatusBus.jaTail)
+                    mainHandler.post {
+                        if (generation != sessionGeneration) return@post
+                        appendTail(jaTail, text)
+                        StatusBus.jaTail = jaTail.toString()
+                        StatusBus.updateSessionSource(StatusBus.jaTail)
+                    }
                 }
 
                 override fun onOutputText(text: String) {
+                    if (generation != sessionGeneration) return
                     logger?.logZh(text)
-                    mainHandler.post { stabilizer?.onFragment(text) }
+                    mainHandler.post { if (generation == sessionGeneration) stabilizer?.onFragment(text) }
                 }
 
+            override fun onOutputComplete() {
+                mainHandler.post { if (generation == sessionGeneration) stabilizer?.finishOutput() }
             }
-        )
+        }
+        val c = runCatching { provider.createClient(config, liveListener) }.getOrElse { error ->
+            StatusBus.connState = "error:${AiTextClient.sanitizeError(error.message ?: "启动翻译客户端失败")}"
+            Log.e(TAG, "createClient failed: ${error.message}")
+            stopEverything()
+            return
+        }
         client = c
         c.start()
 
@@ -350,8 +386,10 @@ class CaptureService : Service() {
         projection = proj
         proj.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
+                if (projection !== proj) return
                 Log.w(TAG, "projection revoked by system/user")
-                mainHandler.post { stopEverything() }
+                // registerCallback 已指定主线程；旧投屏回调不能停止后来启动的会话。
+                stopEverything()
             }
         }, mainHandler)
         return proj
@@ -364,11 +402,12 @@ class CaptureService : Service() {
 
     private fun updateZhPanel(confirmed: String, current: String) {
         val c = confirmed.trim()
-        if (c.isNotEmpty() && c != lastConfirmedZh) {
+        val sequence = stabilizer?.commitSequence ?: 0L
+        if (c.isNotEmpty() && sequence != lastCommitSequence) {
             zhLines.addLast(c)
             sessionLines.addLast(c)
             logger?.commitTranslation(c)
-            lastConfirmedZh = c
+            lastCommitSequence = sequence
             while (zhLines.size > 4) zhLines.removeFirst()
             while (sessionLines.size > 80) sessionLines.removeFirst()
         }
@@ -489,27 +528,35 @@ class CaptureService : Service() {
     }
 
     private fun stopEverything() {
+        sessionGeneration++
         capturing = false
         paused = false
+        runCatching { audioRecord?.stop() }
         runCatching { captureThread?.join(500) }
         captureThread = null
-        runCatching { audioRecord?.stop() }
         runCatching { audioRecord?.release() }
         audioRecord = null
-        runCatching { projection?.stop() }
+        jaTail.setLength(0)
+        val oldProjection = projection
         projection = null
+        runCatching { oldProjection?.stop() }
         client?.stop()
         client = null
+        // generation 已失效，只提交停止前已显示的当前行，不接收网络迟到尾句。
+        stabilizer?.finishOutput()
         logger?.close()
         logger = null
+        StatusBus.activeHistoryId = null
+        val oldStabilizer = stabilizer
+        val oldOverlay = overlay
+        stabilizer = null
+        overlay = null
         mainHandler.post {
-            stabilizer?.reset()
-            stabilizer = null
-            overlay?.hide()
-            overlay = null
+            oldStabilizer?.reset()
+            oldOverlay?.hide()
         }
-        runCatching { wakeLock?.release() }
-        wakeLock = null
+        sessionWakeLock?.stop()
+        sessionWakeLock = null
         activeMode = ""
         StatusBus.serviceRunning = false
         StatusBus.paused = false

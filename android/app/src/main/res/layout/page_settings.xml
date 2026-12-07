@@ -16,20 +16,17 @@
         android:paddingBottom="@dimen/page_bottom_padding">
         <TextView style="@style/PageTitle" android:text="@string/settings_title"/>
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/settings_subtitle"
-            android:textColor="@color/text_secondary"
-            android:textSize="14sp"/>
+            style="@style/PageDesc"
+            android:layout_marginTop="@dimen/space_8"
+            android:text="@string/settings_subtitle"/>
         <TextView
-            android:layout_marginTop="24dp"
-            android:text="@string/settings_section_general"
+            android:layout_marginTop="@dimen/space_24"
+            android:text="@string/settings_section_translation"
             style="@style/LuminousSectionLabel"/>
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="@dimen/space_8"
             style="@style/LuminousCard">
             <LinearLayout
                 android:layout_width="match_parent"
@@ -48,46 +45,21 @@
                         style="@style/SettingsRowText"
                         android:layout_marginStart="@dimen/space_12">
                         <TextView style="@style/SettingsRowTitle" android:text="@string/settings_row_translate_title"/>
-                        <TextView style="@style/SettingsRowDesc" android:text="@string/settings_row_translate_desc"/>
+                        <TextView
+                            android:id="@+id/tvSettingsTranslateValue"
+                            style="@style/SettingsRowDesc"
+                            android:text="@string/settings_row_translate_desc"/>
                     </LinearLayout>
-                    <TextView style="@style/SettingsRowChevron"/>
+                    <ImageView
+                        style="@style/SettingsRowChevron"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right_24"
+                        app:tint="@color/text_muted"/>
                 </LinearLayout>
                 <com.google.android.material.divider.MaterialDivider
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="68dp"/>
-                <LinearLayout android:id="@+id/rowSetSubtitle" style="@style/SettingsRow">
-                    <ImageView
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_history_badge"
-                        android:padding="8dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_stat_subtitle"
-                        app:tint="@color/brand"/>
-                    <LinearLayout
-                        style="@style/SettingsRowText"
-                        android:layout_marginStart="@dimen/space_12">
-                        <TextView style="@style/SettingsRowTitle" android:text="@string/settings_row_subtitle_title"/>
-                        <TextView style="@style/SettingsRowDesc" android:text="@string/settings_row_subtitle_desc"/>
-                    </LinearLayout>
-                    <TextView style="@style/SettingsRowChevron"/>
-                </LinearLayout>
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-        <TextView
-            android:layout_marginTop="24dp"
-            android:text="@string/settings_section_scenes_ai"
-            style="@style/LuminousSectionLabel"/>
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            style="@style/LuminousCard">
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
                 <LinearLayout android:id="@+id/rowSetSceneLibrary" style="@style/SettingsRow">
                     <ImageView
                         android:layout_width="40dp"
@@ -103,7 +75,11 @@
                         <TextView style="@style/SettingsRowTitle" android:text="@string/settings_row_scenes_title"/>
                         <TextView style="@style/SettingsRowDesc" android:text="@string/settings_row_scenes_desc"/>
                     </LinearLayout>
-                    <TextView style="@style/SettingsRowChevron"/>
+                    <ImageView
+                        style="@style/SettingsRowChevron"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right_24"
+                        app:tint="@color/text_muted"/>
                 </LinearLayout>
                 <com.google.android.material.divider.MaterialDivider
                     android:layout_width="match_parent"
@@ -124,20 +100,80 @@
                         <TextView style="@style/SettingsRowTitle" android:text="@string/settings_row_ai_title"/>
                         <TextView style="@style/SettingsRowDesc" android:text="@string/settings_row_ai_desc"/>
                     </LinearLayout>
-                    <TextView style="@style/SettingsRowChevron"/>
+                    <ImageView
+                        style="@style/SettingsRowChevron"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right_24"
+                        app:tint="@color/text_muted"/>
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-        <TextView android:layout_marginTop="24dp" android:text="@string/settings_section_maintenance" style="@style/LuminousSectionLabel"/>
+        <TextView
+            android:layout_marginTop="@dimen/space_24"
+            android:text="@string/settings_section_app"
+            style="@style/LuminousSectionLabel"/>
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="@dimen/space_8"
             style="@style/LuminousCard">
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
+                <LinearLayout android:id="@+id/rowSetSubtitle" style="@style/SettingsRow">
+                    <ImageView
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="@drawable/bg_history_badge"
+                        android:padding="8dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_stat_subtitle"
+                        app:tint="@color/brand"/>
+                    <LinearLayout
+                        style="@style/SettingsRowText"
+                        android:layout_marginStart="@dimen/space_12">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/settings_row_subtitle_title"/>
+                        <TextView style="@style/SettingsRowDesc" android:text="@string/settings_row_subtitle_desc"/>
+                    </LinearLayout>
+                    <ImageView
+                        style="@style/SettingsRowChevron"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right_24"
+                        app:tint="@color/text_muted"/>
+                </LinearLayout>
+                <com.google.android.material.divider.MaterialDivider
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="68dp"/>
+                <LinearLayout android:id="@+id/rowSetLanguage" style="@style/SettingsRow">
+                    <ImageView
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="@drawable/bg_history_badge"
+                        android:padding="8dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_language_24"
+                        app:tint="@color/brand"/>
+                    <LinearLayout
+                        style="@style/SettingsRowText"
+                        android:layout_marginStart="@dimen/space_12">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/settings_language_title"/>
+                        <TextView
+                            android:id="@+id/tvSettingsLanguageValue"
+                            style="@style/SettingsRowDesc"
+                            android:text="@string/settings_language_desc"/>
+                    </LinearLayout>
+                    <ImageView
+                        style="@style/SettingsRowChevron"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right_24"
+                        app:tint="@color/text_muted"/>
+                </LinearLayout>
+                <com.google.android.material.divider.MaterialDivider
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="68dp"/>
                 <LinearLayout android:id="@+id/rowSetDiagnostics" style="@style/SettingsRow">
                     <ImageView
                         android:layout_width="40dp"
@@ -145,7 +181,7 @@
                         android:background="@drawable/bg_history_badge"
                         android:padding="8dp"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_nav_settings_24"
+                        android:src="@drawable/ic_diagnostics_24"
                         app:tint="@color/brand"/>
                     <LinearLayout
                         style="@style/SettingsRowText"
@@ -153,7 +189,11 @@
                         <TextView style="@style/SettingsRowTitle" android:text="@string/settings_row_diagnostics_title"/>
                         <TextView style="@style/SettingsRowDesc" android:text="@string/settings_row_diagnostics_desc"/>
                     </LinearLayout>
-                    <TextView style="@style/SettingsRowChevron"/>
+                    <ImageView
+                        style="@style/SettingsRowChevron"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_chevron_right_24"
+                        app:tint="@color/text_muted"/>
                 </LinearLayout>
                 <com.google.android.material.divider.MaterialDivider
                     android:layout_width="match_parent"
@@ -174,31 +214,11 @@
                         <TextView style="@style/SettingsRowTitle" android:text="@string/settings_row_about_title"/>
                         <TextView style="@style/SettingsRowDesc" android:text="@string/settings_row_about_desc"/>
                     </LinearLayout>
-                    <TextView style="@style/SettingsRowChevron"/>
-                </LinearLayout>
-                <com.google.android.material.divider.MaterialDivider
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="68dp"/>
-                <LinearLayout android:id="@+id/rowSetLanguage" style="@style/SettingsRow">
                     <ImageView
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_history_badge"
-                        android:padding="8dp"
+                        style="@style/SettingsRowChevron"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_brand_translate_24"
-                        app:tint="@color/brand"/>
-                    <LinearLayout
-                        style="@style/SettingsRowText"
-                        android:layout_marginStart="@dimen/space_12">
-                        <TextView style="@style/SettingsRowTitle" android:text="@string/settings_language_title"/>
-                        <TextView
-                            android:id="@+id/tvSettingsLanguageValue"
-                            style="@style/SettingsRowDesc"
-                            android:text="@string/settings_language_desc"/>
-                    </LinearLayout>
-                    <TextView style="@style/SettingsRowChevron"/>
+                        android:src="@drawable/ic_chevron_right_24"
+                        app:tint="@color/text_muted"/>
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

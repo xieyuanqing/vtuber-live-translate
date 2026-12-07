@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_provider_hint">语音翻译服务</string>
+    <string name="live_qwen_context_hint">本场资料可交给 AI 整理；也可每行填「原词 = 译词」，最多 12 对</string>
+    <string name="live_qwen_context_label">本场资料与词对</string>
+    <string name="live_setup_guide">查看当前服务接入说明</string>
+    <string name="rt_live_unsupported_target">%1$s 暂不支持 %2$s，请选择其他目标语言。</string>
+    <string name="rt_live_capabilities_qwen">%1$s · 自动识别源语言，场景提示词不发送；已识别 %2$d 对「原词 = 译词」。</string>
+    <string name="rt_ctx_preview_background">整理后的背景</string>
+    <string name="rt_ctx_preview_phrases">本场词对（%1$d 对）</string>
+    <string name="rt_ctx_qwen_preview_note">千问仅接收词对，以上背景保留为本场资料，不会发送给千问。</string>
+    <string name="rt_ctx_status_preview_ready_phrases">资料已整理，%1$d 对本场词对，确认后添加到输入框</string>
+    <string name="rt_ctx_header_qwen">本场词对与资料 · 可选</string>
+    <string name="rt_scene_library_qwen_hint">当前使用千问 3.8，场景提示词仅在切换到 Gemini 4 后生效；这里的编辑仍会保存。</string>
+    <string name="live_gemini">Gemini 4</string>
+    <string name="live_qwen">千问 3.8</string>
+    <string name="qwen_host_hint">百炼业务空间域名</string>
+    <string name="qwen_host_helper">如 xxx.cn-beijing.maas.aliyuncs.com 或新加坡业务空间域名；不要填写控制台网页链接。</string>
+    <string name="qwen_key_hint">千问 API Key</string>
+    <string name="qwen_key_helper">填写该业务空间对应的一把 Key，与 Gemini 分开加密保存。</string>
+    <string name="qwen_live_description">千问 3.8 · 自动识别源语言（暂不支持繁体中文），仅使用本场「原词 = 译词」词对。</string>
+    <string name="gemini_live_description">Gemini 4 Live · 使用主页源/目标语言、场景提示词与本场背景。</string>
+    <string name="live_fill_key_first">请先在语音翻译服务中填写所选服务的 API Key</string>
+    <string name="qwen_invalid_host">请填写有效的百炼业务空间域名（北京或新加坡）</string>
+</resources>

@@ -1,5 +1,6 @@
 tools/
 *.apk
+.codex-artifacts/
 
 # Python friend gateway runtime
 server/**/.venv/

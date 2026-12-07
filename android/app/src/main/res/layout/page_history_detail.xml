@@ -18,46 +18,55 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="vertical">
 
             <TextView
                 android:id="@+id/tvHistoryTitle"
                 style="@style/PageTitle"
-                android:layout_width="0dp"
-                android:layout_weight="1"
+                android:layout_width="match_parent"
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:text="@string/history_detail_title" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnShareHistory"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="@dimen/touch_target"
-                android:layout_marginStart="@dimen/grid_4"
-                android:text="@string/history_detail_btn_share"
-                android:textColor="@color/brand" />
+                android:layout_marginTop="@dimen/space_8"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCopyHistory"
-                style="@style/LuminousSecondaryButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/touch_target"
-                android:layout_marginStart="@dimen/grid_4"
-                android:text="@string/history_detail_btn_copy" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCopyHistory"
+                    style="@style/LuminousSecondaryButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="@dimen/touch_target"
+                    android:text="@string/history_detail_btn_copy" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnDeleteHistory"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/touch_target"
-                android:layout_marginStart="@dimen/grid_4"
-                android:text="@string/history_detail_btn_delete"
-                android:textColor="@color/error" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnShareHistory"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="@dimen/touch_target"
+                    android:layout_marginStart="@dimen/space_8"
+                    android:text="@string/history_detail_btn_share"
+                    android:textColor="@color/brand" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnDeleteHistory"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="@dimen/touch_target"
+                    android:text="@string/history_detail_btn_delete"
+                    android:textColor="@color/error" />
+            </LinearLayout>
         </LinearLayout>
 
         <com.google.android.material.card.MaterialCardView

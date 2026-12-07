@@ -23,14 +23,13 @@
                 android:id="@+id/toggleSceneLibraryMode"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_language_pill"
                 app:checkedButton="@+id/btnSceneLibraryInterp"
                 app:selectionRequired="true"
                 app:singleSelection="true">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnSceneLibraryInterp"
-                    style="@style/Widget.Material3.Button.TextButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:minHeight="@dimen/touch_target"
@@ -42,7 +41,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnSceneLibraryVideo"
-                    style="@style/Widget.Material3.Button.TextButton"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:minHeight="@dimen/touch_target"
@@ -52,6 +51,20 @@
                     android:text="@string/scene_library_tab_video"
                     android:textAllCaps="false" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <TextView
+                android:id="@+id/tvSceneLibraryProviderHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_12"
+                android:background="@drawable/bg_history_context"
+                android:lineSpacingExtra="2dp"
+                android:paddingHorizontal="@dimen/space_12"
+                android:paddingVertical="10dp"
+                android:text="@string/rt_scene_library_qwen_hint"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/sceneLibraryList"
@@ -64,7 +77,8 @@
                 android:id="@+id/btnResetSceneLibrary"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/touch_target"
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="@dimen/space_8"
                 android:text="@string/scene_library_btn_reset_defaults"

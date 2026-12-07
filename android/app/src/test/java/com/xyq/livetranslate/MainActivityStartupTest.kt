@@ -7,11 +7,14 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
+import androidx.recyclerview.widget.RecyclerView
 import com.xyq.livetranslate.ui.ModeHomeController
 import com.xyq.livetranslate.ui.ModeHomeViews
 import com.xyq.livetranslate.ui.PendingSessionSnapshot
 import com.xyq.livetranslate.ui.UiRuntimeStatus
+import java.util.Calendar
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -30,6 +33,9 @@ import org.robolectric.shadows.ShadowToast
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = android.app.Application::class)
 class MainActivityStartupTest {
+    @Before fun disableUnrelatedNetworkChecks() {
+        SettingsStore.saveAutoCheckUpdate(androidx.test.core.app.ApplicationProvider.getApplicationContext(), false)
+    }
     @After
     fun resetStatusBus() {
         StatusBus.serviceRunning = false
@@ -47,6 +53,34 @@ class MainActivityStartupTest {
                 .commit()
         }
         HistoryStore.list(context).forEach { HistoryStore.delete(context, it.fileName) }
+    }
+
+    @Test
+    fun qwenProviderSwitchKeepsIndependentConnectionSettings() = withActivity { activity ->
+        assertEquals(SettingsStore.LIVE_GEMINI, SettingsStore.liveProvider(activity))
+        val key = activity.findViewById<android.widget.EditText>(R.id.etApiKeys)
+        val host = activity.findViewById<android.widget.EditText>(R.id.etQwenHost)
+        selectLiveProvider(activity, LiveTranslationProvider.QWEN)
+        assertEquals(SettingsStore.LIVE_QWEN, SettingsStore.liveProvider(activity))
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.tilQwenHost).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.geminiConnectionOptionsCard).visibility)
+        key.setText("test-qwen-key")
+        host.setText("workspace.cn-beijing.maas.aliyuncs.com")
+        selectLiveProvider(activity, LiveTranslationProvider.GEMINI)
+        assertEquals("", key.text.toString())
+        assertEquals("workspace.cn-beijing.maas.aliyuncs.com", SettingsStore.qwenWorkspaceHost(activity))
+        assertEquals(SettingsStore.DEFAULT_BASE_URL, host.text.toString())
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.geminiConnectionOptionsCard).visibility)
+        host.setText("wss://gemini.example.test")
+        val prefs = activity.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        // Robolectric 无 AndroidKeyStore 时 encrypt 失败，saveEncrypted 不会存入伪造空密文。
+        assertFalse(prefs.contains("qwenApiKeyEnc"))
+        assertFalse(prefs.all.values.contains("test-qwen-key"))
+        selectLiveProvider(activity, LiveTranslationProvider.QWEN)
+        assertEquals("workspace.cn-beijing.maas.aliyuncs.com", host.text.toString())
+        assertEquals("wss://gemini.example.test", SettingsStore.baseUrl(activity))
+        selectLiveProvider(activity, LiveTranslationProvider.GEMINI)
+        assertEquals("wss://gemini.example.test", host.text.toString())
     }
 
     @Test
@@ -91,6 +125,8 @@ class MainActivityStartupTest {
             R.id.toggleSecondAiFormat,
             R.id.btnTestSecondAi,
             R.id.subtitlePreviewStage,
+            R.id.tvSettingsTranslateValue,
+            R.id.tvSceneLibraryProviderHint,
         ).forEach { id ->
             require(activity.findViewById<View>(id) != null) { "缺少视图 id=$id" }
         }
@@ -110,8 +146,8 @@ class MainActivityStartupTest {
 
     @Test
     fun historyTabReloadsSessionsCreatedAfterStartup() = withActivity { activity ->
-        val historyList = activity.findViewById<android.widget.LinearLayout>(R.id.historyList)
-        assertEquals(0, historyList.childCount)
+        val historyList = activity.historyList()
+        assertEquals(0, historyList.adapter!!.itemCount)
 
         HistoryStore.save(
             activity,
@@ -135,10 +171,8 @@ class MainActivityStartupTest {
         ).selectedItemId = R.id.nav_history
 
         // 日期分组头 + 会话卡
-        assertEquals(2, historyList.childCount)
-        val sessionCard = (0 until historyList.childCount)
-            .map(historyList::getChildAt)
-            .first { it.findViewById<android.widget.TextView>(R.id.tvHistoryItemTitle) != null }
+        assertEquals(2, historyList.adapter!!.itemCount)
+        val sessionCard = historyList.renderedChild(1)
         assertEquals(
             "历史测试场景",
             sessionCard.findViewById<android.widget.TextView>(R.id.tvHistoryItemTitle).text,
@@ -158,11 +192,12 @@ class MainActivityStartupTest {
 
         assertTrue(HistoryStore.list(activity).isEmpty())
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.pageHistory).visibility)
-        assertEquals(0, historyList.childCount)
+        assertEquals(0, historyList.adapter!!.itemCount)
     }
 
     @Test
     fun activeHistoryCannotBeDeletedWhileLoggerMayStillWrite() = withActivity { activity ->
+        StatusBus.activeHistoryId = "active-session"
         HistoryStore.save(
             activity,
             HistorySession(
@@ -181,13 +216,44 @@ class MainActivityStartupTest {
         )
 
         activity.findViewById<View>(R.id.nav_history).performClick()
-        val historyList = activity.findViewById<android.widget.LinearLayout>(R.id.historyList)
-        historyList.getChildAt(1).performClick()
+        activity.historyList().renderedChild(1).performClick()
         activity.findViewById<View>(R.id.btnDeleteHistory).performClick()
 
         assertEquals(activity.getString(R.string.rt_toast_cannot_delete_active_session), ShadowToast.getTextOfLatestToast())
         assertEquals(1, HistoryStore.list(activity).size)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.pageHistoryDetail).visibility)
+    }
+
+    @Test
+    fun orphanHistoryWithoutEndedAtCanBeDeletedWhenNothingIsLive() = withActivity { activity ->
+        StatusBus.activeHistoryId = null
+        HistoryStore.save(
+            activity,
+            HistorySession(
+                id = "killed-session",
+                title = "被系统杀掉",
+                mode = TranslationMode.INTERPRETATION,
+                sourceLanguageCode = "ja",
+                targetLanguageCode = "zh-Hans",
+                scenePresetId = "general",
+                sceneLabel = "通用",
+                contextSummary = "",
+                startedAt = 1_000L,
+                endedAt = null,
+                segments = listOf(TranscriptSegment(500L, "原文", "译文")),
+            ),
+        )
+
+        activity.findViewById<View>(R.id.nav_history).performClick()
+        activity.historyList().renderedChild(1).performClick()
+        activity.findViewById<View>(R.id.btnDeleteHistory).performClick()
+
+        val dialog = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        assertTrue(dialog.isShowing)
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(HistoryStore.list(activity).isEmpty())
     }
 
     @Test
@@ -614,23 +680,23 @@ class MainActivityStartupTest {
 
     @Test
     fun prepareSessionSettingsPersistsControllerDraftInputs() = withActivity { activity ->
+        selectLiveProvider(activity, LiveTranslationProvider.GEMINI)
         val settingsPrefs = activity.getSharedPreferences("settings", Context.MODE_PRIVATE)
         settingsPrefs.edit().remove("apiKeysEnc").commit()
         activity.findViewById<android.widget.EditText>(R.id.etApiKeys).setText("[REDACTED]")
-        activity.findViewById<android.widget.EditText>(R.id.etBaseUrl)
+        activity.findViewById<android.widget.EditText>(R.id.etQwenHost)
             .setText("https://draft.example.test")
 
         activity.prepareSessionSettingsForTest(StatusBus.MODE_MIC)
 
-        // Robolectric 没有 AndroidKeyStore；这里只验证保存入口写入了加密偏好项。
-        assertTrue(settingsPrefs.contains("apiKeysEnc"))
+        // Robolectric 没有 AndroidKeyStore，加密失败时不写入空密文冒充已保存。
+        assertFalse(settingsPrefs.contains("apiKeysEnc"))
         assertEquals("https://draft.example.test", SettingsStore.baseUrl(activity))
     }
 
     @Test
     fun settingsAdvancedSectionsAreCollapsedAndCanBeToggled() = withActivity { activity ->
         listOf(
-            R.id.btnConnectionOptions to R.id.connectionOptions,
             R.id.btnTranslateAdvanced to R.id.translateAdvanced,
             R.id.btnSubtitleAdvanced to R.id.subtitleAdvanced,
         ).forEach { (buttonId, contentId) ->
@@ -718,6 +784,90 @@ class MainActivityStartupTest {
         }
     }
 
+    @Test
+    fun historyRecyclerGroupsFiltersAndShares() = withActivity { activity ->
+        HistoryStore.save(activity, historySession("today-live", TranslationMode.INTERPRETATION, "课堂", atHour(0, 15)))
+        HistoryStore.save(activity, historySession("yesterday-video", TranslationMode.VIDEO, "直播", atHour(-1, 11)))
+
+        activity.findViewById<View>(R.id.nav_history).performClick()
+        val list = activity.historyList()
+        assertEquals(4, list.adapter!!.itemCount)
+        assertEquals(
+            activity.getString(R.string.rt_date_today),
+            list.renderedChild(0).findViewById<android.widget.TextView>(R.id.tvHistoryDayHeader).text,
+        )
+        assertEquals(
+            "课堂",
+            list.renderedChild(1).findViewById<android.widget.TextView>(R.id.tvHistoryItemTitle).text,
+        )
+
+        activity.findViewById<android.widget.EditText>(R.id.etHistorySearch).setText("直播")
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, list.adapter!!.itemCount)
+        assertEquals(
+            "直播",
+            list.renderedChild(1).findViewById<android.widget.TextView>(R.id.tvHistoryItemTitle).text,
+        )
+
+        activity.findViewById<android.widget.EditText>(R.id.etHistorySearch).setText("")
+        activity.findViewById<View>(R.id.chipHistoryVideo).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, list.adapter!!.itemCount)
+        assertEquals(
+            "直播",
+            list.renderedChild(1).findViewById<android.widget.TextView>(R.id.tvHistoryItemTitle).text,
+        )
+
+        list.renderedChild(1).performClick()
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.pageHistoryDetail).visibility)
+        assertEquals("直播", activity.findViewById<android.widget.TextView>(R.id.tvHistoryTitle).text.toString())
+        activity.findViewById<View>(R.id.btnShareHistory).performClick()
+        val chooser = Shadows.shadowOf(activity).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+    }
+
+    private fun historySession(
+        id: String,
+        mode: TranslationMode,
+        scene: String,
+        startedAt: Long,
+    ) = HistorySession(
+        id = id,
+        title = "",
+        mode = mode,
+        sourceLanguageCode = "ja",
+        targetLanguageCode = "zh",
+        scenePresetId = id,
+        sceneLabel = scene,
+        contextSummary = "",
+        startedAt = startedAt,
+        endedAt = startedAt + 60_000L,
+        segments = listOf(TranscriptSegment(1_000L, "原文", scene)),
+    )
+
+    private fun atHour(dayOffset: Int, hour: Int): Long {
+        val calendar = Calendar.getInstance()
+        calendar.add(Calendar.DATE, dayOffset)
+        calendar.set(Calendar.HOUR_OF_DAY, hour)
+        calendar.set(Calendar.MINUTE, 0)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+        return calendar.timeInMillis
+    }
+
+    private fun MainActivity.historyList(): RecyclerView = findViewById(R.id.historyList)
+
+    private fun RecyclerView.renderedChild(index: Int): View {
+        measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(4000, View.MeasureSpec.EXACTLY),
+        )
+        layout(0, 0, measuredWidth, measuredHeight)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        return getChildAt(index)
+            ?: error("history row $index missing, children=$childCount items=${adapter?.itemCount}")
+    }
+
     private fun withActivity(block: (MainActivity) -> Unit) {
         val controller: ActivityController<MainActivity> =
             Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -726,6 +876,11 @@ class MainActivityStartupTest {
         } finally {
             controller.pause().stop().destroy()
         }
+    }
+
+    private fun selectLiveProvider(activity: MainActivity, provider: LiveTranslationProvider) {
+        val picker = activity.findViewById<android.widget.AutoCompleteTextView>(R.id.liveProviderPicker)
+        picker.onItemClickListener!!.onItemClick(null, null, LiveTranslationProvider.entries.indexOf(provider), 0L)
     }
 
     private fun renderStatus(activity: MainActivity) {
@@ -772,6 +927,15 @@ class MainActivityStartupTest {
         assertEquals(snapshot.sceneLabel, intent.getStringExtra(CaptureService.EXTRA_SCENE_LABEL))
         assertEquals(snapshot.sessionTitle, intent.getStringExtra(CaptureService.EXTRA_SESSION_TITLE))
         assertEquals(snapshot.sessionContext, intent.getStringExtra(CaptureService.EXTRA_SESSION_CONTEXT))
+        assertEquals(snapshot.liveProvider, intent.getStringExtra(CaptureService.EXTRA_LIVE_PROVIDER))
+        assertEquals(snapshot.liveEndpoint, intent.getStringExtra(CaptureService.EXTRA_LIVE_ENDPOINT))
+        assertEquals(snapshot.liveKeysEnc, intent.getStringExtra(CaptureService.EXTRA_LIVE_KEYS_ENC))
+        assertEquals(snapshot.echoTargetLanguage, intent.getBooleanExtra(CaptureService.EXTRA_ECHO_TARGET, !snapshot.echoTargetLanguage))
+        assertEquals(snapshot.rotateAfterMs, intent.getLongExtra(CaptureService.EXTRA_ROTATE_MS, -1))
+        assertEquals(snapshot.liveSetupJson, intent.getStringExtra(CaptureService.EXTRA_LIVE_SETUP))
+        assertEquals(snapshot.livePhrasesJson, intent.getStringExtra(CaptureService.EXTRA_LIVE_PHRASES))
+        assertEquals(snapshot.stabilizerIdleMs, intent.getLongExtra(CaptureService.EXTRA_STAB_IDLE_MS, -1))
+        assertEquals(snapshot.stabilizerMaxChars, intent.getIntExtra(CaptureService.EXTRA_STAB_MAX_CHARS, -1))
 
         val extraKeys = requireNotNull(intent.extras).keySet()
         assertEquals(
@@ -784,13 +948,22 @@ class MainActivityStartupTest {
                 CaptureService.EXTRA_SCENE_LABEL,
                 CaptureService.EXTRA_SESSION_TITLE,
                 CaptureService.EXTRA_SESSION_CONTEXT,
+                CaptureService.EXTRA_LIVE_PROVIDER,
+                CaptureService.EXTRA_LIVE_ENDPOINT,
+                CaptureService.EXTRA_LIVE_KEYS_ENC,
+                CaptureService.EXTRA_ECHO_TARGET,
+                CaptureService.EXTRA_ROTATE_MS,
+                CaptureService.EXTRA_LIVE_SETUP,
+                CaptureService.EXTRA_LIVE_PHRASES,
+                CaptureService.EXTRA_STAB_IDLE_MS,
+                CaptureService.EXTRA_STAB_MAX_CHARS,
             ),
             extraKeys,
         )
         assertFalse(
             "启动 Intent 不应携带明文 key/token extra",
             extraKeys.any { key ->
-                key.contains("key", ignoreCase = true) || key.contains("token", ignoreCase = true)
+                (key.contains("key", ignoreCase = true) && key != CaptureService.EXTRA_LIVE_KEYS_ENC) || key.contains("token", ignoreCase = true)
             },
         )
     }
@@ -806,11 +979,9 @@ class MainActivityStartupTest {
         assertTrue(btnTutorial != null && btnPaste != null && btnTestTranslate != null && tvStatus != null)
 
         // 验证第二 AI 服务切换
-        val btnZen = activity.findViewById<View>(R.id.btnSecondAiServiceZen)
         val btnCustom = activity.findViewById<View>(R.id.btnSecondAiServiceCustom)
         val btnGemini = activity.findViewById<View>(R.id.btnSecondAiServiceGemini)
         val containerGemini = activity.findViewById<View>(R.id.containerGeminiActions)
-        val containerZen = activity.findViewById<View>(R.id.containerZenInfo)
         val containerCustom = activity.findViewById<View>(R.id.containerCustomFormat)
         val rowKey = activity.findViewById<View>(R.id.rowSecondAiKey)
         val tilKey = activity.findViewById<View>(R.id.tilSecondAiKey)
@@ -818,26 +989,14 @@ class MainActivityStartupTest {
 
         // 初始为 Gemini 服务
         assertEquals(View.VISIBLE, containerGemini.visibility)
-        assertEquals(View.GONE, containerZen.visibility)
         assertEquals(View.GONE, containerCustom.visibility)
         assertEquals(View.VISIBLE, tilKey.visibility)
         assertEquals(View.VISIBLE, tilUrl.visibility)
         assertEquals(View.VISIBLE, rowKey.visibility)
 
-        // 切换到 Zen 模式：无需凭据，Key 整行与 Gemini 专属链接都收起
-        btnZen.performClick()
-        assertEquals(View.GONE, containerGemini.visibility)
-        assertEquals(View.VISIBLE, containerZen.visibility)
-        assertEquals(View.GONE, containerCustom.visibility)
-        assertEquals(View.GONE, tilKey.visibility)
-        assertEquals(View.GONE, tilUrl.visibility)
-        assertEquals(View.GONE, rowKey.visibility)
-        assertEquals(SettingsStore.SERVICE_OPENCODE_ZEN, SettingsStore.secondAiService(activity))
-
         // 切换到自定义模式：仍要填 Key，但 Gemini 专属的申请/复用链接隐藏
         btnCustom.performClick()
         assertEquals(View.GONE, containerGemini.visibility)
-        assertEquals(View.GONE, containerZen.visibility)
         assertEquals(View.VISIBLE, containerCustom.visibility)
         assertEquals(View.VISIBLE, tilKey.visibility)
         assertEquals(View.VISIBLE, tilUrl.visibility)
@@ -847,18 +1006,16 @@ class MainActivityStartupTest {
         // 切回 Gemini 模式
         btnGemini.performClick()
         assertEquals(View.VISIBLE, containerGemini.visibility)
-        assertEquals(View.GONE, containerZen.visibility)
         assertEquals(View.GONE, containerCustom.visibility)
         assertEquals(SettingsStore.SERVICE_GEMINI, SettingsStore.secondAiService(activity))
     }
 
-    /** 模型不指望手输：模型框右侧的刷新图标在三种服务下都必须可见可点。 */
+    /** 模型不指望手输：模型框右侧的刷新图标在两种服务下都必须可见可点。 */
     @Test
     fun fetchModelsButtonStaysVisibleForEveryService() = withActivity { activity ->
         val btnFetch = activity.findViewById<View>(R.id.btnRefreshSecondAiModels)
         listOf(
             R.id.btnSecondAiServiceGemini,
-            R.id.btnSecondAiServiceZen,
             R.id.btnSecondAiServiceCustom,
         ).forEach { serviceId ->
             activity.findViewById<View>(serviceId).performClick()

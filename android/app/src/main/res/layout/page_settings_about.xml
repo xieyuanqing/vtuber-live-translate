@@ -13,7 +13,7 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
                     android:paddingHorizontal="@dimen/page_margin"
-                    android:paddingTop="@dimen/space_24"
+                    android:paddingTop="@dimen/space_16"
                     android:paddingBottom="@dimen/page_bottom_padding">
 
                     <com.google.android.material.card.MaterialCardView
@@ -38,7 +38,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="@dimen/space_8"
                                 android:text="@string/about_version_placeholder"
-                                android:textColor="?android:attr/textColorSecondary"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="13sp" />
 
                             <TextView
@@ -54,7 +54,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="@dimen/space_8"
                                 android:text="@string/about_translation_model"
-                                android:textColor="?android:attr/textColorSecondary"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
 
                             <com.google.android.material.materialswitch.MaterialSwitch
@@ -67,7 +67,7 @@
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnCheckUpdate"
-                                style="@style/Widget.Material3.Button.TonalButton"
+                                style="@style/LuminousSecondaryButton"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="@dimen/space_12"
@@ -79,7 +79,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="@dimen/space_8"
                                 android:text=""
-                                android:textColor="?android:attr/textColorSecondary"
+                                android:textColor="@color/text_secondary"
                                 android:textSize="12sp"
                                 android:visibility="gone" />
 

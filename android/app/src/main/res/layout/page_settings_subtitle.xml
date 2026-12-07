@@ -12,7 +12,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingHorizontal="@dimen/page_margin"
-        android:paddingTop="@dimen/space_24"
+        android:paddingTop="@dimen/space_16"
         android:paddingBottom="@dimen/page_bottom_padding">
         <com.google.android.material.card.MaterialCardView
             style="@style/LuminousCard"
@@ -95,6 +95,7 @@
                     android:id="@+id/tvOpacityVal"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_8"
                     android:text="@string/settings_subtitle_opacity_default"
                     android:textSize="13sp"/>
                 <com.google.android.material.slider.Slider
@@ -127,6 +128,7 @@
                     android:id="@+id/tvLinesVal"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_8"
                     android:text="@string/settings_subtitle_lines_default"
                     android:textSize="13sp"/>
                 <com.google.android.material.slider.Slider
@@ -183,6 +185,7 @@
                         android:id="@+id/tvMaxCharsVal"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_8"
                         android:text="@string/settings_subtitle_max_chars_default"
                         android:textSize="13sp"/>
                     <com.google.android.material.slider.Slider

@@ -2,7 +2,6 @@ package com.xyq.livetranslate
 
 import android.content.Context
 import android.content.SharedPreferences
-import java.security.SecureRandom
 
 
 /**
@@ -14,6 +13,36 @@ object SettingsStore {
 
     const val DEFAULT_BASE_URL = "wss://generativelanguage.googleapis.com"
 
+    const val LIVE_GEMINI = "gemini"
+    const val LIVE_QWEN = "qwen"
+
+    fun liveProvider(c: Context): String {
+        val sp = prefs(c)
+        val explicit = LiveTranslationProvider.fromId(sp.getString("liveProvider", null))
+        return explicit?.id ?: LIVE_GEMINI
+    }
+
+    fun saveLiveProvider(c: Context, provider: String) {
+        require(LiveTranslationProvider.fromId(provider) != null)
+        prefs(c).edit().putString("liveProvider", provider).apply()
+    }
+
+    internal fun liveApiKeysEncrypted(c: Context, provider: LiveTranslationProvider): String =
+        prefs(c).getString(if (provider == LiveTranslationProvider.QWEN) "qwenApiKeyEnc" else "apiKeysEnc", "").orEmpty()
+
+    fun qwenApiKey(c: Context): String =
+        prefs(c).getString("qwenApiKeyEnc", "").orEmpty().let { if (it.isEmpty()) "" else KeystoreCrypto.decrypt(it) }
+
+    fun saveQwenApiKey(c: Context, raw: String) {
+        saveEncrypted(c, "qwenApiKeyEnc", raw)
+    }
+
+    fun qwenWorkspaceHost(c: Context): String = prefs(c).getString("qwenWorkspaceHost", "").orEmpty()
+
+    fun saveQwenWorkspaceHost(c: Context, host: String) {
+        prefs(c).edit().putString("qwenWorkspaceHost", host.trim()).apply()
+    }
+
     // ---------- API keys ----------
 
     fun apiKeysRaw(c: Context): String {
@@ -21,11 +50,8 @@ object SettingsStore {
         return if (enc.isEmpty()) "" else KeystoreCrypto.decrypt(enc)
     }
 
-    fun apiKeyList(c: Context): List<String> =
-        apiKeysRaw(c).split(',').map { it.trim() }.filter { it.isNotEmpty() }
-
     fun saveApiKeys(c: Context, raw: String) {
-        prefs(c).edit().putString("apiKeysEnc", KeystoreCrypto.encrypt(raw.trim())).apply()
+        saveEncrypted(c, "apiKeysEnc", raw)
     }
 
     // ---------- Base URL ----------
@@ -93,8 +119,8 @@ object SettingsStore {
     // ---------- 第二 AI（背景分析 AI） ----------
 
     const val SERVICE_GEMINI = "gemini"
-    const val SERVICE_OPENCODE_ZEN = "opencode_zen"
     const val SERVICE_CUSTOM = "custom"
+    const val DEFAULT_HTTP_BASE_URL = "https://generativelanguage.googleapis.com"
     const val DEFAULT_GEMINI_MODEL = "models/gemini-2.5-flash"
 
     /** 提取多 Key 中的首个有效 Key，避免将逗号串当成一把 Key */
@@ -141,7 +167,7 @@ object SettingsStore {
             editor.putString("secondAiCustomModel", oldModel)
         } else {
             editor.putString("secondAiService", SERVICE_GEMINI)
-            editor.putString("secondAiGeminiBaseUrl", oldBaseUrl.ifBlank { DEFAULT_BASE_URL })
+            editor.putString("secondAiGeminiBaseUrl", oldBaseUrl.ifBlank { DEFAULT_HTTP_BASE_URL })
             if (oldApiKeyEnc.isNotEmpty()) editor.putString("secondAiGeminiApiKeyEnc", oldApiKeyEnc)
             editor.putString("secondAiGeminiModel", oldModel.ifBlank { DEFAULT_GEMINI_MODEL })
         }
@@ -150,12 +176,12 @@ object SettingsStore {
 
     fun secondAiService(c: Context): String {
         migrateSecondAiSettingsIfNeeded(c)
-        return prefs(c).getString("secondAiService", SERVICE_GEMINI) ?: SERVICE_GEMINI
+        return prefs(c).getString("secondAiService", SERVICE_GEMINI)
+            ?.takeIf { it == SERVICE_GEMINI || it == SERVICE_CUSTOM } ?: SERVICE_GEMINI
     }
 
     fun saveSecondAiService(c: Context, service: String) {
         val target = when (service) {
-            SERVICE_OPENCODE_ZEN -> SERVICE_OPENCODE_ZEN
             SERVICE_CUSTOM -> SERVICE_CUSTOM
             else -> SERVICE_GEMINI
         }
@@ -171,16 +197,16 @@ object SettingsStore {
     }
 
     fun saveSecondAiGeminiApiKey(c: Context, raw: String) {
-        prefs(c).edit().putString("secondAiGeminiApiKeyEnc", KeystoreCrypto.encrypt(raw.trim())).apply()
+        saveEncrypted(c, "secondAiGeminiApiKeyEnc", raw)
     }
 
     fun secondAiGeminiBaseUrl(c: Context): String {
         migrateSecondAiSettingsIfNeeded(c)
-        return prefs(c).getString("secondAiGeminiBaseUrl", DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL
+        return prefs(c).getString("secondAiGeminiBaseUrl", DEFAULT_HTTP_BASE_URL) ?: DEFAULT_HTTP_BASE_URL
     }
 
     fun saveSecondAiGeminiBaseUrl(c: Context, url: String) {
-        prefs(c).edit().putString("secondAiGeminiBaseUrl", url.ifBlank { DEFAULT_BASE_URL }).apply()
+        prefs(c).edit().putString("secondAiGeminiBaseUrl", url.ifBlank { DEFAULT_HTTP_BASE_URL }).apply()
     }
 
     fun secondAiGeminiModel(c: Context): String {
@@ -190,33 +216,6 @@ object SettingsStore {
 
     fun saveSecondAiGeminiModel(c: Context, model: String) {
         prefs(c).edit().putString("secondAiGeminiModel", model.ifBlank { DEFAULT_GEMINI_MODEL }).apply()
-    }
-
-    // --- OpenCode Zen 独立配置（免 Key，固定 Base 与模型白名单） ---
-
-    fun secondAiZenModel(c: Context): String {
-        migrateSecondAiSettingsIfNeeded(c)
-        val model = prefs(c).getString("secondAiZenModel", OpenCodeZenCatalog.CANDIDATE_MODEL)
-            ?: OpenCodeZenCatalog.CANDIDATE_MODEL
-        return if (OpenCodeZenCatalog.isAllowedFreeModel(model)) model else OpenCodeZenCatalog.CANDIDATE_MODEL
-    }
-
-    fun saveSecondAiZenModel(c: Context, model: String) {
-        val safeModel = if (OpenCodeZenCatalog.isAllowedFreeModel(model)) model.trim() else OpenCodeZenCatalog.CANDIDATE_MODEL
-        prefs(c).edit().putString("secondAiZenModel", safeModel).apply()
-    }
-
-    /**
-     * Zen 免费接口要求每个请求声明 `x-opencode-session`（ses_ + 32 位十六进制），
-     * 否则返回 400 MissingSessionID。这里生成并固定一个每安装唯一的随机会话 ID：
-     * 只用于网关路由，不含任何用户信息，也不伪装官方客户端或他人会话。
-     */
-    private fun opencodeSessionId(c: Context): String {
-        prefs(c).getString("opencodeSessionId", null)?.let { return it }
-        val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val id = "ses_" + bytes.joinToString("") { "%02x".format(it) }
-        prefs(c).edit().putString("opencodeSessionId", id).apply()
-        return id
     }
 
     // --- 自定义服务独立配置 ---
@@ -237,7 +236,29 @@ object SettingsStore {
     }
 
     fun saveSecondAiCustomApiKey(c: Context, raw: String) {
-        prefs(c).edit().putString("secondAiCustomApiKeyEnc", KeystoreCrypto.encrypt(raw.trim())).apply()
+        saveEncrypted(c, "secondAiCustomApiKeyEnc", raw)
+    }
+
+    /**
+     * 解密失败时，空明文代表「读不出来」，不是用户把密钥删了，保留原密文。
+     * 用户主动清空（原有值可正常解密）时直接写入空串，避免空明文加密成非空 AES-GCM 密文；
+     * 非空明文加密失败时也不拿空串覆盖已有密文。
+     */
+    private fun saveEncrypted(c: Context, prefKey: String, raw: String) {
+        val trimmed = raw.trim()
+        val existing = prefs(c).getString(prefKey, "") ?: ""
+        if (trimmed.isEmpty()) {
+            if (existing.isNotEmpty() &&
+                KeystoreCrypto.decryptResult(existing) == KeystoreCrypto.DecryptResult.Failed
+            ) {
+                return
+            }
+            prefs(c).edit().putString(prefKey, "").apply()
+            return
+        }
+        val encrypted = KeystoreCrypto.encrypt(trimmed)
+        if (encrypted.isEmpty()) return
+        prefs(c).edit().putString(prefKey, encrypted).apply()
     }
 
     fun secondAiCustomBaseUrl(c: Context): String {
@@ -262,37 +283,18 @@ object SettingsStore {
 
     fun secondAiBaseUrl(c: Context): String = when (secondAiService(c)) {
         SERVICE_GEMINI -> secondAiGeminiBaseUrl(c)
-        SERVICE_OPENCODE_ZEN -> OpenCodeZenCatalog.BASE_URL
         SERVICE_CUSTOM -> secondAiCustomBaseUrl(c)
         else -> secondAiGeminiBaseUrl(c)
     }
 
-    fun saveSecondAiBaseUrl(c: Context, url: String) {
-        when (secondAiService(c)) {
-            SERVICE_GEMINI -> saveSecondAiGeminiBaseUrl(c, url)
-            SERVICE_OPENCODE_ZEN -> Unit // Zen 固定 Base URL
-            SERVICE_CUSTOM -> saveSecondAiCustomBaseUrl(c, url)
-        }
-    }
-
     fun secondAiApiKey(c: Context): String = when (secondAiService(c)) {
         SERVICE_GEMINI -> secondAiGeminiApiKey(c)
-        SERVICE_OPENCODE_ZEN -> OpenCodeZenCatalog.PUBLIC_KEY
         SERVICE_CUSTOM -> secondAiCustomApiKey(c)
         else -> secondAiGeminiApiKey(c)
     }
 
-    fun saveSecondAiApiKey(c: Context, raw: String) {
-        when (secondAiService(c)) {
-            SERVICE_GEMINI -> saveSecondAiGeminiApiKey(c, raw)
-            SERVICE_OPENCODE_ZEN -> Unit // Zen 内部固定 public，不保存用户 key
-            SERVICE_CUSTOM -> saveSecondAiCustomApiKey(c, raw)
-        }
-    }
-
     fun secondAiFormat(c: Context): String = when (secondAiService(c)) {
         SERVICE_GEMINI -> "gemini"
-        SERVICE_OPENCODE_ZEN -> "openai"
         SERVICE_CUSTOM -> secondAiCustomFormat(c)
         else -> "gemini"
     }
@@ -300,30 +302,14 @@ object SettingsStore {
     fun saveSecondAiFormat(c: Context, format: String) {
         when (secondAiService(c)) {
             SERVICE_GEMINI -> Unit
-            SERVICE_OPENCODE_ZEN -> Unit
             SERVICE_CUSTOM -> saveSecondAiCustomFormat(c, format)
         }
     }
 
     fun secondAiModel(c: Context): String = when (secondAiService(c)) {
         SERVICE_GEMINI -> secondAiGeminiModel(c)
-        SERVICE_OPENCODE_ZEN -> secondAiZenModel(c)
         SERVICE_CUSTOM -> secondAiCustomModel(c)
         else -> secondAiGeminiModel(c)
-    }
-
-    fun saveSecondAiModel(c: Context, model: String) {
-        when (secondAiService(c)) {
-            SERVICE_GEMINI -> saveSecondAiGeminiModel(c, model)
-            SERVICE_OPENCODE_ZEN -> saveSecondAiZenModel(c, model)
-            SERVICE_CUSTOM -> saveSecondAiCustomModel(c, model)
-        }
-    }
-
-    /** 当前激活服务需要的额外 HTTP 头（如 Zen 的会话标识）；其他服务返回空。 */
-    fun secondAiExtraHeaders(c: Context): Map<String, String> = when (secondAiService(c)) {
-        SERVICE_OPENCODE_ZEN -> mapOf("x-opencode-session" to opencodeSessionId(c))
-        else -> emptyMap()
     }
 
     // ---------- 检查更新 ----------

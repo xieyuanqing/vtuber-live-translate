@@ -9,7 +9,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)
-![Version](https://img.shields.io/badge/version-2.6.1-0058BC)
+![Version](https://img.shields.io/badge/version-2.8.0-0058BC)
 
 [English](README.md) · [下载 APK](https://github.com/xieyuanqing/vtuber-live-translate/releases/latest) · [文档索引](docs/README.md)
 
@@ -60,7 +60,7 @@
                                   ├─→ PCM16 / 16 kHz / mono / 100 ms
 应用音频 AudioPlaybackCapture ────┘
                                       ↓
-                            Gemini Live Translate
+                         Gemini / Qwen Live Translate
                                       ↓
                               SubtitleStabilizer
                          ┌────────────┼────────────┐
@@ -71,12 +71,25 @@
 实时管线跑在前台服务 `CaptureService` 里：
 
 - `PcmProcessor` — 音频重采样与分块
-- `GeminiLiveClient` — WebSocket、音频队列、主动轮换与断线重连
+- `GeminiLiveClient` / `QwenLiveClient` — WebSocket、音频队列、主动轮换与断线重连
 - `SubtitleStabilizer` — 流式字幕切句、去重与确认行处理
 - `StatusBus` — 向界面提供只读的会话状态快照
 - `SubtitleOverlay` / `TranscriptLogger` — 悬浮显示与本地历史
 
 背景分析 AI 是独立链路，不参与实时音频连接。
+
+
+### Gemini 4 Live 优先与千问 3.8 支持（2.8.0）
+
+新安装默认使用 **Gemini 4 Live**（`models/gemini-4-live-translate`，TEXT 模态），其次支持 **千问 3.8 LiveTranslate**（`qwen3.8-livetranslate-flash-realtime`）；已有明确服务选择保留。在「设置 → 语音翻译服务」切换服务、配置凭据或地址并测试握手。Gemini 与千问独立加密保存，同传和视频模式共用所选服务。
+
+Gemini 使用主页源/目标语言、场景提示词与本场背景。千问自动识别源语言，采用主页目标语言（简体中文映射为 `zh`，繁体中文在启动前提示不支持），且仅发送主页本场资料中明确的 `原词 = 译词` 词对（最多 12 对），不发送自由文本场景提示词、背景或“同语种复述”设置。千问固定每 120 秒轮换并等待最多 3 秒尾部译文；断线保留有界音频队列并重连。
+
+实时协议通过 `LiveTranslationClient` 与服务配置/能力注册表衔接。以后接入微软、豆包等服务时添加对应客户端与注册项，继续复用音频采集、权限、字幕和历史。[接入说明](docs/09-streaming-providers.md)。
+
+背景分析已移除 OpenCode Zen 免费入口、固定接入点、模型目录和专用请求头，仅保留 Gemini 与自定义接口。旧版选中过已移除服务的安装会显示 Gemini 配置，需检查自己的 Key 后再发起分析。
+
+当前版本为 **2.8.0 / 41**。连接测试只确认协议握手，真实音频、翻译质量及手机长会话仍需使用个人账号在真机实测。
 
 ## 快速开始
 
@@ -95,7 +108,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### 首次配置
 
-1. **设置 → 翻译服务**，填写 Gemini API Key（多个 Key 用英文逗号分隔）。需要反代时在「自定义服务地址」里改 Base URL。
+1. 打开 **设置 → 语音翻译服务**，选择 **Gemini 4**（默认）或 **千问 3.8**，填写 API Key（Gemini 多 Key 用英文逗号分隔）及需要的地址，测试连接。
 2. 在同传或视频主页选择源语言、目标语言和场景；需要改提示词就进场景库编辑。
 3. 同传模式授予录音权限；视频模式额外需要悬浮窗权限和每次开始时的屏幕捕获授权。
 4. 开始会话后页面切到专注字幕的运行态，停止后回到配置界面。
@@ -105,7 +118,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ## 环境要求
 
 - Android 10（API 29）或更高版本
-- 可访问 Gemini Live Translate 服务的网络
+- 可访问所选 Gemini 或千问实时翻译服务的网络
 - 至少一个有效 API Key
 
 视频字幕另有两个系统限制：
@@ -176,15 +189,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 当前状态
 
-当前版本 **v2.6.1（versionCode 39）**。
+当前版本 **v2.8.0（versionCode 41）**。
 
-本版的重点是把界面收干净：
+本版将 Gemini Live 升级到 **Gemini 4**、补强历史与安全稳定性，并对全界面做了整理去噪：
 
-- **设置页统一骨架** — 翻译服务与背景分析 AI 两页压成同一套结构（输入 → 小按钮自检 → 折叠行承载可选项），按钮按主次分三层，不再是一屏同权重色块。
-- **模型选择就地下拉** — 模型输入框右侧一个刷新图标，点一下拉取并原地展开选择，取代原来的全屏选择面板。
-- **悬浮窗瘦身** — 控制按钮 44dp → 28dp，收起后只留一根贴边小蓝条（视觉 10dp，触摸区 28dp，多出的部分做成朝屏幕内侧的半透明晕）。
-- **修掉控制条自动隐藏失效** — 旧实现把定时隐藏排在每条字幕都会调用的刷新函数里，倒计时被无限重置；现在改成点面板空白处手动切换。
-- **场景库跟随界面语言**（2.6.1）— 没改过的内置场景，名称和描述都跟随界面语言；用户改过的原样保留。顺带修掉一个更隐蔽的问题：首次运行时的界面语言会被冻进存储，并顺着场景名漏进发给模型的 prompt。
+- **Gemini 4 Live（TEXT 模态）默认优先，千问 3.8 次之** — 从已下线的 `gemini-3.5-live-translate-preview` 升级到 `models/gemini-4-live-translate`（`responseModalities: ["TEXT"]`），抽离 `LiveTranslationProvider` / `LiveTranslationClient` 接口，移除 OpenCode Zen，并为千问接入本场 `原词 = 译词` 词对。
+- **设置页与主页去噪整理** — 设置首页重整为「翻译 / 应用与系统」两组并更换语义图标；统一语音翻译服务与背景分析 AI 的字段顺序、间距与按钮主次；修复 48dp 拉伸箭头、按钮挤压折行、千问能力说明条裸样式与误跳场景库等问题，并消除运行态和悬浮窗的句末重复展示。
+- **可靠性、历史与更新校验补强** — 历史列表改用 `RecyclerView`；修复系统强杀进程后孤儿历史记录无法删除并在启动时自动补齐结束时间；新增 4 小时超长会话唤醒锁续期、Keystore 加解密失败保护与空 Key 防误判，以及应用内更新安装包 SHA-256 强校验。
 
 详细变更与验证记录见 [开发日志](docs/04-dev-log.md)。
 

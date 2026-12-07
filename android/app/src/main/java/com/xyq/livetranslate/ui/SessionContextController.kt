@@ -5,11 +5,15 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.widget.ImageView
 import android.widget.TextView
 import com.xyq.livetranslate.AiTextClient
 import com.xyq.livetranslate.R
 import com.xyq.livetranslate.ContentAnalysisRequest
+import com.xyq.livetranslate.ContentAnalysisResult
 import com.xyq.livetranslate.ContentContextAnalyzer
+import com.xyq.livetranslate.LiveTranslationProvider
+import com.xyq.livetranslate.QwenSessionHints
 import com.xyq.livetranslate.SessionPromptContext
 import com.xyq.livetranslate.SettingsStore
 import com.xyq.livetranslate.TranslationLanguageCatalog
@@ -63,8 +67,19 @@ internal class SessionContextController(
         interpretationViews.idleContent.findViewById(R.id.btnInterpClearSessionContext)
     private val videoClearButton: View? =
         videoViews.idleContent.findViewById(R.id.btnVideoClearSessionContext)
+    private val interpContextChevron: ImageView? =
+        interpretationViews.idleContent.findViewById(R.id.ivInterpSessionContextChevron)
+    private val videoContextChevron: ImageView? =
+        videoViews.idleContent.findViewById(R.id.ivVideoSessionContextChevron)
+    private val interpStatusRow: View? =
+        interpretationViews.idleContent.findViewById(R.id.rowInterpAnalyzeStatus)
+    private val videoStatusRow: View? =
+        videoViews.idleContent.findViewById(R.id.rowVideoAnalyzeStatus)
 
-    /** 应用 AI 结果前的原文；只在本次替换后有效，用于「撤销替换」。 */
+    /** AI 预览按模式隔离；预览文字只用于展示，不再当成待写入的原始数据。 */
+    private val pendingResults = mutableMapOf<TranslationMode, ContentAnalysisResult>()
+
+    /** 应用 AI 结果前的原文；只在本次添加后有效，用于撤销。 */
     private var interpUndoSnapshot: String? = null
     private var videoUndoSnapshot: String? = null
 
@@ -102,7 +117,7 @@ internal class SessionContextController(
         videoContextToggle?.setOnClickListener {
             videoContextExpanded = !videoContextExpanded
             renderVideoContextFold()
-            if (videoContextExpanded) {
+            if (videoContextExpanded && !videoViews.videoSessionUrl?.text?.toString().isNullOrBlank()) {
                 videoViews.sessionContext.requestFocus()
             }
         }
@@ -141,6 +156,11 @@ internal class SessionContextController(
         // 手动改过输入后，之前那次替换的原文已经对不上，撤销入口必须收回。
         setUndoSnapshot(mode, null)
         views(mode).analyzeUndoButton.visibility = View.GONE
+        if (pendingResults.remove(mode) != null) {
+            views(mode).analyzePreview.visibility = View.GONE
+            views(mode).analyzePreviewText.text = ""
+            showAnalyzeStatus(mode, context.getString(R.string.rt_ctx_status_input_changed_cancelled))
+        }
         if (latestRequestId(mode).isEmpty()) return
         setLatestRequestId(mode, "")
         val modeViews = views(mode)
@@ -148,14 +168,23 @@ internal class SessionContextController(
         showAnalyzeStatus(mode, context.getString(R.string.rt_ctx_status_input_changed_cancelled))
     }
 
+    fun refreshConfiguration() {
+        renderInterpContextFold()
+        renderVideoContextFold()
+    }
+
     private fun renderInterpContextFold() {
         val body = interpContextBody ?: return
         body.visibility = if (interpContextExpanded) View.VISIBLE else View.GONE
-        interpContextHeader?.text = if (interpContextExpanded) {
-            context.getString(R.string.rt_ctx_header_interp_expanded)
-        } else {
-            context.getString(R.string.rt_ctx_header_interp_collapsed)
+        val qwenMode = LiveTranslationProvider.selected(context).supportsPhraseHints
+        interpContextHeader?.text = when {
+            qwenMode -> context.getString(R.string.rt_ctx_header_qwen)
+            interpContextExpanded -> context.getString(R.string.rt_ctx_header_interp_expanded)
+            else -> context.getString(R.string.rt_ctx_header_interp_collapsed)
         }
+        interpContextChevron?.setImageResource(
+            if (interpContextExpanded) R.drawable.ic_chevron_down_24 else R.drawable.ic_chevron_right_24,
+        )
         val text = interpretationViews.sessionContext.text?.toString().orEmpty().trim()
         renderSummary(
             summaryView = interpContextSummary,
@@ -168,11 +197,15 @@ internal class SessionContextController(
     private fun renderVideoContextFold() {
         val body = videoContextBody ?: return
         body.visibility = if (videoContextExpanded) View.VISIBLE else View.GONE
-        videoContextHeader?.text = if (videoContextExpanded) {
-            context.getString(R.string.rt_ctx_header_video_expanded)
-        } else {
-            context.getString(R.string.rt_ctx_header_video_collapsed)
+        val qwenMode = LiveTranslationProvider.selected(context).supportsPhraseHints
+        videoContextHeader?.text = when {
+            qwenMode -> context.getString(R.string.rt_ctx_header_qwen)
+            videoContextExpanded -> context.getString(R.string.rt_ctx_header_video_expanded)
+            else -> context.getString(R.string.rt_ctx_header_video_collapsed)
         }
+        videoContextChevron?.setImageResource(
+            if (videoContextExpanded) R.drawable.ic_chevron_down_24 else R.drawable.ic_chevron_right_24,
+        )
         val text = videoViews.sessionContext.text?.toString().orEmpty().trim()
         val url = videoViews.videoSessionUrl?.text?.toString().orEmpty().trim()
         // 折叠行显示一段能认出来的内容，而不是只报字数。
@@ -286,43 +319,103 @@ internal class SessionContextController(
             visibility = if (message.isBlank()) View.GONE else View.VISIBLE
             setTextColor(context.getColor(if (warn) R.color.warning else R.color.text_muted))
         }
+        syncAnalyzeStatusRowVisibility(mode)
+    }
+
+    private fun syncAnalyzeStatusRowVisibility(mode: TranslationMode) {
+        val modeViews = views(mode)
+        val row = if (mode == TranslationMode.INTERPRETATION) interpStatusRow else videoStatusRow
+        val anyVisible = modeViews.analyzeContextStatus.visibility == View.VISIBLE ||
+            modeViews.analyzeConfigureButton.visibility == View.VISIBLE ||
+            modeViews.analyzeUndoButton.visibility == View.VISIBLE
+        row?.visibility = if (anyVisible) View.VISIBLE else View.GONE
     }
 
     private fun resetAnalysisUi(mode: TranslationMode) {
         val modeViews = views(mode)
-        showAnalyzeStatus(mode, "")
+        pendingResults.remove(mode)
+        setLatestRequestId(mode, "")
+        modeViews.analyzeContextButton.isEnabled = true
         modeViews.analyzePreview.visibility = View.GONE
         modeViews.analyzePreviewText.text = ""
         modeViews.analyzeConfigureButton.visibility = View.GONE
         modeViews.analyzeUndoButton.visibility = View.GONE
+        showAnalyzeStatus(mode, "")
         setUndoSnapshot(mode, null)
         if (mode == TranslationMode.INTERPRETATION) renderInterpContextFold() else renderVideoContextFold()
     }
 
     /** 结果先摆出来给人看，用户点了才写进输入框。 */
-    private fun showAnalysisPreview(mode: TranslationMode, result: String, note: String) {
+    private fun showAnalysisPreview(mode: TranslationMode, result: ContentAnalysisResult) {
         val modeViews = views(mode)
-        modeViews.analyzePreviewText.text = result
+        pendingResults[mode] = result
+        modeViews.analyzePreviewText.text = buildString {
+            if (result.sessionContext.isNotBlank()) {
+                appendLine(context.getString(R.string.rt_ctx_preview_background))
+                append(result.sessionContext)
+            }
+            if (result.phrases.isNotEmpty()) {
+                if (isNotEmpty()) append("\n\n")
+                appendLine(context.getString(R.string.rt_ctx_preview_phrases, result.phrases.size))
+                append(result.phrases.entries.joinToString("\n") { (source, target) -> "$source = $target" })
+            }
+            if (result.note.isNotBlank()) {
+                if (isNotEmpty()) append("\n\n")
+                append(result.note)
+            }
+            val provider = LiveTranslationProvider.selected(context)
+            if (!provider.supportsInstructions) {
+                if (isNotEmpty()) append("\n\n")
+                append(if (provider.supportsPhraseHints) context.getString(R.string.rt_ctx_qwen_preview_note)
+                    else context.getString(provider.descriptionRes))
+            }
+        }
         modeViews.analyzePreview.visibility = View.VISIBLE
         modeViews.analyzeUndoButton.visibility = View.GONE
         setUndoSnapshot(mode, null)
-        showAnalyzeStatus(mode, note.ifBlank { context.getString(R.string.rt_ctx_status_ready_for_review) })
+        val status = if (result.phrases.isNotEmpty()) {
+            context.getString(R.string.rt_ctx_status_preview_ready_phrases, result.phrases.size)
+        } else {
+            result.note.ifBlank { context.getString(R.string.rt_ctx_status_ready_for_review) }
+        }
+        showAnalyzeStatus(mode, status)
     }
 
     private fun applyAnalysisResult(mode: TranslationMode) {
         val modeViews = views(mode)
-        val result = modeViews.analyzePreviewText.text?.toString().orEmpty()
-        if (result.isBlank()) return
-        setUndoSnapshot(mode, modeViews.sessionContext.text?.toString().orEmpty())
-        setContextText(mode, result)
+        val result = pendingResults.remove(mode) ?: return
+        val original = modeViews.sessionContext.text?.toString().orEmpty()
+        val existingPhrases = QwenSessionHints.parse(original)
+        val additions = buildList {
+            if (result.sessionContext.isNotBlank() && !original.contains(result.sessionContext)) {
+                add(result.sessionContext)
+            }
+            val phrases = result.phrases.filterKeys { it !in existingPhrases }
+                .entries.take((12 - existingPhrases.size).coerceAtLeast(0))
+            if (phrases.isNotEmpty()) {
+                add(phrases.joinToString("\n") { (source, target) -> "$source = $target" })
+            }
+        }
+        if (additions.isNotEmpty()) {
+            setUndoSnapshot(mode, original)
+            setContextText(mode, buildString {
+                append(original)
+                if (isNotEmpty()) append("\n\n")
+                append(additions.joinToString("\n\n"))
+            })
+            modeViews.analyzeUndoButton.visibility = View.VISIBLE
+        } else {
+            setUndoSnapshot(mode, null)
+            modeViews.analyzeUndoButton.visibility = View.GONE
+        }
         modeViews.analyzePreview.visibility = View.GONE
-        modeViews.analyzeUndoButton.visibility = View.VISIBLE
         showAnalyzeStatus(mode, context.getString(R.string.rt_ctx_status_applied))
         if (mode == TranslationMode.INTERPRETATION) renderInterpContextFold() else renderVideoContextFold()
     }
 
     private fun discardAnalysisResult(mode: TranslationMode) {
         val modeViews = views(mode)
+        pendingResults.remove(mode)
         modeViews.analyzePreview.visibility = View.GONE
         modeViews.analyzePreviewText.text = ""
         showAnalyzeStatus(mode, context.getString(R.string.rt_ctx_status_discarded))
@@ -342,10 +435,17 @@ internal class SessionContextController(
         val modeViews = views(mode)
         val button = modeViews.analyzeContextButton
         modeViews.analyzeConfigureButton.visibility = View.GONE
+        syncAnalyzeStatusRowVisibility(mode)
         val apiKey = SettingsStore.secondAiApiKey(context)
-        if (apiKey.isBlank()) {
-            showAnalyzeStatus(mode, context.getString(R.string.rt_ctx_status_no_ai_configured), warn = true)
+        val baseUrl = SettingsStore.secondAiBaseUrl(context)
+        val model = SettingsStore.secondAiModel(context)
+        val configured = when (SettingsStore.secondAiService(context)) {
+            SettingsStore.SERVICE_CUSTOM -> baseUrl.isNotBlank() && model.isNotBlank()
+            else -> apiKey.isNotBlank()
+        }
+        if (!configured) {
             modeViews.analyzeConfigureButton.visibility = View.VISIBLE
+            showAnalyzeStatus(mode, context.getString(R.string.rt_ctx_status_no_ai_configured), warn = true)
             return
         }
         val material = modeViews.sessionContext.text?.toString().orEmpty().trim()
@@ -366,8 +466,6 @@ internal class SessionContextController(
         val requestId = UUID.randomUUID().toString()
         setLatestRequestId(mode, requestId)
         val plan = TranslationPlanStore.loadDraft(context, mode).normalized()
-        val baseUrl = SettingsStore.secondAiBaseUrl(context)
-        val model = SettingsStore.secondAiModel(context)
         val format = AiTextClient.Format.fromKey(SettingsStore.secondAiFormat(context))
         button.isEnabled = false
         // 两段进度：先抓网页资料，再整理背景，失败时能看出卡在哪一步。
@@ -398,8 +496,8 @@ internal class SessionContextController(
                 ContentContextAnalyzer.analyze(
                     request = ContentAnalysisRequest(
                         mode = mode,
-                        sourceLanguageLabel = source.label,
-                        targetLanguageLabel = target.label,
+                        sourceLanguageLabel = source.promptLabel,
+                        targetLanguageLabel = target.promptLabel,
                         material = material,
                         video = videoInfo,
                     ),
@@ -407,7 +505,6 @@ internal class SessionContextController(
                     apiKey = apiKey,
                     model = model,
                     format = format,
-                    extraHeaders = SettingsStore.secondAiExtraHeaders(context),
                 )
             }.onSuccess { result ->
                 postToUi success@{
@@ -421,14 +518,14 @@ internal class SessionContextController(
                         return@success
                     }
                     setLatestRequestId(mode, "")
-                    if (result.sessionContext.isBlank()) {
+                    if (result.sessionContext.isBlank() && result.phrases.isEmpty()) {
                         showAnalyzeStatus(
                             mode,
                             result.note.take(200).ifBlank { context.getString(R.string.rt_ctx_no_available_context) },
                             warn = true,
                         )
                     } else {
-                        showAnalysisPreview(mode, result.sessionContext, result.note)
+                        showAnalysisPreview(mode, result)
                     }
                     button.isEnabled = true
                 }
@@ -436,11 +533,14 @@ internal class SessionContextController(
                 postToUi failure@{
                     if (!isHostActive() || requestId != latestRequestId(mode)) return@failure
                     setLatestRequestId(mode, "")
+                    val safeError = AiTextClient.sanitizeError(
+                        error.message ?: context.getString(R.string.rt_unknown_error),
+                    )
                     showAnalyzeStatus(
                         mode,
                         context.getString(
                             R.string.rt_ctx_organize_failed,
-                            error.message ?: context.getString(R.string.rt_unknown_error),
+                            safeError,
                         ),
                         warn = true,
                     )

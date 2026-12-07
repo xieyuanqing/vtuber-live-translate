@@ -10,10 +10,12 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import com.xyq.livetranslate.LiveTranslationProvider
 import com.xyq.livetranslate.R
 import com.xyq.livetranslate.SceneLibraryStore
 import com.xyq.livetranslate.ScenePromptPreset
@@ -24,6 +26,7 @@ internal data class SceneLibraryViews(
     val modeToggle: MaterialButtonToggleGroup,
     val interpretationButton: MaterialButton,
     val videoButton: MaterialButton,
+    val providerHint: TextView,
     val list: LinearLayout,
     val resetButton: MaterialButton,
     val newSceneButton: ExtendedFloatingActionButton,
@@ -33,6 +36,7 @@ internal data class SceneLibraryViews(
             modeToggle = root.findViewById(R.id.toggleSceneLibraryMode),
             interpretationButton = root.findViewById(R.id.btnSceneLibraryInterp),
             videoButton = root.findViewById(R.id.btnSceneLibraryVideo),
+            providerHint = root.findViewById(R.id.tvSceneLibraryProviderHint),
             list = root.findViewById(R.id.sceneLibraryList),
             resetButton = root.findViewById(R.id.btnResetSceneLibrary),
             newSceneButton = root.findViewById(R.id.fabNewScene),
@@ -104,6 +108,8 @@ internal class SceneLibraryController(
         if (views.modeToggle.checkedButtonId != checkedId) {
             views.modeToggle.check(checkedId)
         }
+        val showHint = !LiveTranslationProvider.selected(context).supportsInstructions
+        views.providerHint.visibility = if (showHint) View.VISIBLE else View.GONE
         val items = SceneLibraryStore.list(context, mode)
         val defaultId = SceneLibraryStore.default(context, mode).id
         val inUseId = SceneLibraryStore.resolve(
@@ -125,6 +131,11 @@ internal class SceneLibraryController(
         isInUse: Boolean,
     ): View {
         val card = layoutInflater.inflate(R.layout.item_scene_preset, views.list, false)
+        if (card is MaterialCardView) {
+            val density = context.resources.displayMetrics.density
+            card.strokeColor = context.getColor(if (isInUse) R.color.brand else R.color.hairline)
+            card.strokeWidth = ((if (isInUse) 1.5f else 1f) * density).toInt().coerceAtLeast(1)
+        }
         card.findViewById<TextView>(R.id.tvSceneName).text = scene.label
         card.findViewById<TextView>(R.id.tvSceneInstruction).text =
             scene.instruction.replace('\n', ' ')

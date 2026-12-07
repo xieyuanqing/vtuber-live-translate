@@ -2,6 +2,71 @@
 
 倒序排列，最新在上。每完成一步（或踩一个值得记的坑）加一条。
 
+## 2026-12-08 · 对齐 Gemini 4 Live 默认优先级、移植关键修复并发布 v2.8.0（versionCode 41）
+
+**改动与原因**：对照独立浏览器扩展已完成修复的 Gemini 4 Live 方案更新流译 Android App（不修改浏览器扩展目录），同步完成一轮代码与 UI 全面审查修复：
+
+- **Gemini 4 默认优先与协议对齐**：`GeminiLiveClient` 升级至 `models/gemini-4-live-translate`，`buildSetupJson()` 的 `responseModalities` 改为 `["TEXT"]`；`LiveTranslationProvider` 将 `GEMINI` 调回首位并作为默认首选，`QWEN`（千问 3.8）保留为可选第二服务，说明文档入口与版本日志同步更新。
+- **关键稳定性、安全与历史移植修复（含合入 PR #6 高价值项）**：
+  - `SettingsStore` 与 `KeystoreCrypto`：结合「主动清空直接存空串（防真机 AES-GCM 生成 40 字符伪非空密文）」与 `DecryptResult` 防护（密文损坏/解不开时不覆写原值，加密失败不写空串）。新增背景 AI Gemini 默认 HTTP 基址 `DEFAULT_HTTP_BASE_URL`（`https://generativelanguage.googleapis.com`），并清理无引用旧方法。
+  - 修复 Issue #5（孤儿历史可删）：`StatusBus.activeHistoryId` + `HistoryStore.isLiveSession`/`repairOrphans` + `LiveTranslateApp.onCreate()` 补齐未正常收尾会话的 `endedAt`；`TranscriptLogger.close()` 等待末次历史写盘；`HistoryController` 改为删除前实时核验活跃会话。
+  - 长会话保活与更新校验：新增 `CaptureWakeLock` 按 4 小时窗提前 1 分钟自动续期；新增 `UpdateVerifier` + `AppUpdateInfo.sha256` 在安装前核对 APK SHA-256 摘要（缺失/不匹配/不可读均拒绝安装并立即删除文件），`update.json` 更新至 `2.8.0 / 41` 并写入精确 `sha256`。
+  - `QwenLiveClient` 修复 `onClosing(1005)` 异常，在 `probeLive()` 校验空白 Key 避免泄漏客户端线程，未 `ready` 断连立即回调 `error:`，HTTP 400/401/403/404 停用队列 `drainTask`，`rotate()` 发送失败时回调 `onOutputComplete()`。
+  - `GeminiLiveClient` 增加 `@Volatile reconnectTask`、`stop()` 清理调度与 OkHttp 连接池/线程池，WebSocket 回调统一串行进单线程调度器并递增 `generation`，连接错误经 `AiTextClient.sanitizeError` 脱敏。
+  - `CaptureService` 修复悬浮窗启动 `sessionGeneration` 竞态与跨会话 `jaTail` 清理、`stopEverything()` 按 `stop -> join(500) -> release` 释放录音，并兜底 `createClient()` 异常清理。
+  - `AiTextClient` 增加 `sk-...` 脱敏、`listModels` 错误日志脱敏、`ws/wss` 转 `http/https` 归一化及标准 Java `URLEncoder` 查询参数编码；`ContentContextAnalyzer` 改用 `promptLabel` 脱离界面语言；`WebPageReaderClient` 更新 UA 至 `2.8.0`；`backup_rules*.xml` 改为排除 `settings.xml` 与 `history_v2`。
+- **UI 降噪与交互修复**：
+  - 历史列表迁移至 `RecyclerView`（新增 `HistoryListAdapter` 与 `item_history_day_header.xml`），保留搜索框一键清空与列表/详情共用 `displayTitle`，并完成详情页标题/操作两行排布。
+  - 设置页精简为「翻译 / 应用与系统」两组并展示当前语音翻译服务，替换图标为 `ic_language_24`/`ic_diagnostics_24`，行尾箭头统一 `20dp` `ImageView`，`IconActionButton` 恢复 `48dp` 触控高度。
+  - 重排「语音翻译服务」表单顺序，纵排「背景分析 AI」操作按钮消除挤压，修复无缓存模型切换 AI 服务误报失效、切换语音翻译服务时通过 `onLiveProviderChanged` 即时刷新主页模式区与本场上下文折叠标题，以及切换离开 Gemini 时重置高级参数按钮图标与无障碍状态。
+  - 精简主页冗余提示与卡片内重复摘要，对齐折叠头、场景库模式切换与卡片高亮、悬浮窗与运行页尾句去重，调整底栏与弹窗内边距并删除未使用的 `qwen_target_unsupported` 字符串资源。
+
+**真实验证**：
+
+- `git diff --check` 通过。
+- `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` 通过；`29` 个测试套件共 `193` 项单元测试全部通过（`0 failures / 0 errors / 0 skipped`），`lintDebug` `0 errors / 39 warnings`。
+- 补充并验证：Gemini 4 `TEXT` setup、Gemini 默认优先、空 Key 不写入密文与 Keystore 失败保护、孤儿历史修补与可删性、`CaptureWakeLock` 4 小时续期、`UpdateVerifier` SHA-256 核验、历史 `RecyclerView` 分组/搜索/筛选/分享、服务切换即时刷新折叠标题与 `btnTranslateAdvanced` 复位、无缓存切换 AI 不误报、`sk-***` 脱敏、千问 HTTP 401/1007/1008 与 `CaptureService` 冻结快照拦截。
+- Android 15（`test35` / `emulator-5554`）模拟器覆盖安装与 `pm clear` 清数据冷启动实测通过：中英文主要页面布局无裁切或挤压，切换服务后返回同传主页折叠标题即时更新，历史 `RecyclerView`、搜索清空按钮、孤儿历史启动补写 `endedAt` 及详情页删除均实测可用，清数据冷启动默认进入 Gemini 4 Live 且背景分析 AI 基址默认为 `https://generativelanguage.googleapis.com`。
+- 发布产物：`LiveTranslate-2.8.0.apk`（同 `android/app/build/outputs/apk/debug/app-debug.apk`）；`aapt2 dump badging` 确认 `com.xyq.livetranslate`、`2.8.0` / `41`、`targetSdkVersion: 35`；`apksigner verify` 通过（Debug 证书 SHA-256 `810d450032fd66f1227b8fa611b48e23469583eb7223f9bcf73414540f4046c4`）；安装包 SHA-256：`61b093bc43e4003ead9daaf236782aee55152fcafe7abf8d5095de6d5751982c`（已同步写入 `update.json`）。
+
+**边界**：未使用真实 Gemini 4 或阿里云百炼账号在真机完成麦克风/内录实时音频长连翻译实测；浏览器扩展 `D:\live-translate-extension` 未作修改。
+
+## 2026-10-06 · 千问优先与流式服务重构（v2.8.0 / 41，本地内测）
+
+**改动与原因**：对照浏览器扩展当前千问与统一服务配置，接着完善已有 2.7.0 未提交实现。新安装默认千问，旧服务选择和 Gemini 配置保留；设置改为服务注册表生成的下拉，共用 Key/地址输入并按服务显示说明与高级参数。`LiveTranslationProvider` 集中能力、设置存取、握手测试、冻结配置和客户端工厂，`CaptureService` 仅调用共用音频/字幕接口。未来微软、豆包添加真实客户端与注册项，接入边界记录在 `09-streaming-providers.md`。
+
+**本场辅助资料**：AI 返回背景及最多 12 对专名，先预览，确认后追加到当前模式输入；手写内容和既有译名保留，支持撤销，修改输入使旧预览失效。千问只发送明确的 `原词 = 译词` 到 corpus，不发送自由场景或背景；没有恢复术语库。主页按能力显示自动源语言、禁用交换、提示繁体目标不支持；切回 Gemini 恢复草稿语言。Custom 文字服务的无 Key 配置与实际分析入口规则保持一致。
+
+**会话与停止**：权限前冻结服务、地址、Key 密文、实际 setup、词对和断句参数，重连不重读设置。千问按事件/完整输出项编号去重，保留自然复读与轮换尾句。停止先作废旧网络回调，再确认已显示的无标点尾句，最后关闭历史；旧投屏停止回调按对象身份过滤，不会误停新会话。
+
+**真实验证**：
+
+- `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` 通过；172 项单测，0 failures/errors/skipped。
+- 包含真实本地 MockWebServer 的千问握手、corpus、流式输出、自然复读、轮换/尾句、有界队列测试，以及 Custom 无 Key 的 HTTP 分析；权限快照、服务配置往返、资料确认/撤销和停止竞态均有回归。
+- 第一轮 170 项中两项因 JVM 默认 512 MB 堆 OOM 失败；测试堆改为 1 GB，界面测试关闭与目标无关的联网更新检查后，全套 172 项通过。UI 凭据往返测试替代 JVM 不存在的 AndroidKeyStore 边界，不冒充硬件加密验证。
+- Lint：0 errors、44 warnings；`git diff --check` 通过。
+- Android 15 / API 35 模拟器覆盖安装与冷启动通过；服务下拉可展开并切换，已修正最初截图发现的标签重叠。中英文布局和两服务的专属参数已检查。
+- `aapt2` 确认 `com.xyq.livetranslate`、2.8.0 / 41、targetSdk 35；`apksigner verify` 通过。
+- APK：`android/app/build/outputs/apk/debug/LiveTranslate-2.8.0.apk`；SHA-256：`47FEBBFD5D6A26CF5DAE44E61B72AA6A62D71CE0472633E63C73D5D0562A9AB8`。
+
+**边界**：未使用真实百炼账号进行手机麦克风、内录、翻译质量与长连接实测。本地源码/APK 尚未发布，GitHub 最新 Release 与 `update.json` 仍为 2.6.1。
+
+## 2026-10-03 · 千问实时翻译与移除 OpenCode Zen（v2.7.0 / 40，本地内测）
+
+**改动与原因**：对照独立浏览器扩展当前的千问实现，为 Android 同传与视频捕获新增 Qwen 3.8 LiveTranslate；Gemini 仍是默认服务。两套连接配置独立保存，Key 使用原有 Android Keystore 加密。设置页增加服务切换、业务空间域名、千问接入说明和实际 WebSocket 握手测试；隐藏仅适用于 Gemini 的连接高级项。
+
+- 新增 Qwen 协议客户端：Authorization 请求头、session.update、16 kHz PCM 音频队列、字幕 delta / done、120 秒轮换、结束信号与最多 3 秒尾句等待、异常重连及 1 秒 overlap；队列上限 200 块。401/403 等配置错误不无限重试。
+- 千问按事件/输出编号去重，保留正常重复。字幕确认序号向历史传递，避免相同的两句在本地丢失；done 可立即确认没有标点的尾句。
+- 服务类型、地址、Key 密文、Gemini 回声与轮换参数随权限前快照保存；权限返回和重连不再重新选择服务。旧会话回调及清理不能覆盖新会话。
+- 千问自动识别源语言，采用主页目标语言，简体中文映射为 zh；繁体中文启动前提示不支持。场景自由文本和本场背景不发送给千问；本轮未迁入浏览器扩展的自动术语整理与日志导出，也未恢复术语库。
+- 按用户要求删除背景分析里的 OpenCode Zen 免费入口、专用目录/配置/请求头及过时测试；保留 Gemini 和自定义格式。旧服务选择读为 Gemini，原有 Gemini / Custom 配置保留。生产源码与资源全局搜索已无 OpenCode / Zen 或专用请求头引用；历史开发记录保留。
+
+**验证**：本地 Gradle 执行 `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` 成功。151 项单测全部通过，0 失败 / 错误 / 跳过；包括 6 项千问 MockWebServer 协议与轮换测试，以及字幕重复、两套设置、权限快照回归。Lint 0 errors、42 warnings。`git diff --check` 通过。
+
+Android 15 / API 35 模拟器实际覆盖安装和冷启动成功；已查看英文与中文千问设置页，验证服务切换、重启后选择保留、背景分析仅两种服务。`aapt2` 核对包名 com.xyq.livetranslate、versionName 2.7.0 / versionCode 40 / minSdk 29 / targetSdk 35；`apksigner verify` 通过，沿用仓库固定 Debug 签名。
+
+**边界**：未使用真实百炼账号进行音频翻译，未验证手机麦克风/应用内录、真实翻译质量或长时间连接；模拟服务端回归和模拟器页面检查不代替这些实测。改动留在 `codex/android-qwen-live`，未提交、未推送、未发布 GitHub Release；`update.json` 继续指向已发布的 2.6.1。
+
 ## 2026-09-13 · README 默认语言改为英文（v2.6.1 / 39）
 
 **改动**：英文版从 `README.en.md` 对调为仓库主 `README.md`（GitHub 默认展示），

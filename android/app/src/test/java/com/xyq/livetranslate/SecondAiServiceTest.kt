@@ -36,6 +36,14 @@ class SecondAiServiceTest {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
+    @Test
+    fun removedServiceDoesNotResolveToRemovedEndpoint() {
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+            .putString("secondAiService", "opencode_zen").commit()
+        assertEquals(SettingsStore.SERVICE_GEMINI, SettingsStore.secondAiService(context))
+        assertEquals(SettingsStore.DEFAULT_HTTP_BASE_URL, SettingsStore.secondAiBaseUrl(context))
+    }
+
     // ---------- SettingsStore 域名与 Key 校验 ----------
 
     @Test
@@ -109,80 +117,6 @@ class SecondAiServiceTest {
         assertEquals("", SettingsStore.secondAiModel(context))
     }
 
-    @Test
-    fun zenServiceReturnsFixedPublicCredentialsAndBaseUrl() {
-        SettingsStore.saveSecondAiService(context, SettingsStore.SERVICE_OPENCODE_ZEN)
-
-        assertEquals(OpenCodeZenCatalog.BASE_URL, SettingsStore.secondAiBaseUrl(context))
-        assertEquals(OpenCodeZenCatalog.PUBLIC_KEY, SettingsStore.secondAiApiKey(context))
-        assertEquals("openai", SettingsStore.secondAiFormat(context))
-        assertEquals(OpenCodeZenCatalog.CANDIDATE_MODEL, SettingsStore.secondAiModel(context))
-
-        // 试图设置非白名单模型会自动拒绝或重置为 CANDIDATE_MODEL
-        SettingsStore.saveSecondAiZenModel(context, "paid-gpt-4o")
-        assertEquals(OpenCodeZenCatalog.CANDIDATE_MODEL, SettingsStore.secondAiZenModel(context))
-    }
-
-    @Test
-    fun secondAiExtraHeadersOnlyForZenAndStable() {
-        // 非 Zen 服务不需要额外请求头
-        SettingsStore.saveSecondAiService(context, SettingsStore.SERVICE_GEMINI)
-        assertTrue(SettingsStore.secondAiExtraHeaders(context).isEmpty())
-        SettingsStore.saveSecondAiService(context, SettingsStore.SERVICE_CUSTOM)
-        assertTrue(SettingsStore.secondAiExtraHeaders(context).isEmpty())
-
-        // Zen 服务返回会话头：同一安装保持稳定，且符合网关要求的格式（ses_ + 32 位十六进制）
-        SettingsStore.saveSecondAiService(context, SettingsStore.SERVICE_OPENCODE_ZEN)
-        val headers1 = SettingsStore.secondAiExtraHeaders(context)
-        val headers2 = SettingsStore.secondAiExtraHeaders(context)
-        assertEquals(headers1, headers2)
-        val sessionId = headers1["x-opencode-session"]
-        assertTrue("会话 ID 必须匹配 ses_ + 32 位十六进制", sessionId?.matches(Regex("ses_[0-9a-f]{32}")) == true)
-    }
-
-    // ---------- OpenCodeZenCatalog 白名单与错误本地化 ----------
-
-    @Test
-    fun zenFilterAvailableFreeModelsIntersectsCorrectly() {
-        val remote = listOf("big-pickle", "gpt-4o", "claude-3-5-sonnet")
-        val filtered = OpenCodeZenCatalog.filterAvailableFreeModels(remote)
-        assertEquals(listOf("big-pickle"), filtered)
-    }
-
-    @Test
-    fun zenFilterAvailableFreeModelsNegativeTestReturnsEmptyWhenNoMatch() {
-        // 负例测试：远端若下线 big-pickle 或仅返回付费模型，绝不能 fallback 注入候选模型
-        val remote = listOf("gpt-4o", "claude-3-5-sonnet", "deepseek-chat")
-        val filtered = OpenCodeZenCatalog.filterAvailableFreeModels(remote)
-        assertTrue("交集为空时必须返回空列表", filtered.isEmpty())
-
-        val emptyRemote = emptyList<String>()
-        assertTrue("远端为空时必须返回空列表", OpenCodeZenCatalog.filterAvailableFreeModels(emptyRemote).isEmpty())
-    }
-
-    @Test
-    fun zenIsAllowedFreeModelEnforcesAllowlist() {
-        assertTrue(OpenCodeZenCatalog.isAllowedFreeModel("big-pickle"))
-        assertFalse(OpenCodeZenCatalog.isAllowedFreeModel("gpt-4o"))
-        assertFalse(OpenCodeZenCatalog.isAllowedFreeModel("claude-3-5-sonnet"))
-        assertFalse(OpenCodeZenCatalog.isAllowedFreeModel("big-pickle-pro"))
-        assertFalse(OpenCodeZenCatalog.isAllowedFreeModel(""))
-    }
-
-    @Test
-    fun zenLocalizeErrorExplainsClientRestriction() {
-        val err1 = """{"type":"error","error":{"type":"MissingSessionID","message":"Error from provider (Console): OpenCode's free tier can only be used in OpenCode"}}"""
-        val localized1 = OpenCodeZenCatalog.localizeZenError(err1)
-        assertEquals("当前免费接口限制仅 OpenCode 客户端使用，本 App 未验证可用；可重新测试或切换服务", localized1)
-
-        val err2 = "MissingSessionID: Please provide session id"
-        val localized2 = OpenCodeZenCatalog.localizeZenError(err2)
-        assertEquals("当前免费接口限制仅 OpenCode 客户端使用，本 App 未验证可用；可重新测试或切换服务", localized2)
-
-        val errOther = "Connection refused"
-        assertEquals("Connection refused", OpenCodeZenCatalog.localizeZenError(errOther))
-    }
-
     // ---------- AiTextClient 自检 JSON 契约与脱敏 ----------
 
     @Test
@@ -198,27 +132,6 @@ class SecondAiServiceTest {
             format = AiTextClient.Format.OPENAI,
         )
         assertEquals("分析服务正常", result)
-        // 未传入额外头时不得携带 Zen 会话头
-        assertNull(server.takeRequest().getHeader("x-opencode-session"))
-    }
-
-    @Test
-    fun aiTextProbeForwardsExtraHeaders() {
-        val contentJson = """{"sessionContext":"自检通过","note":"分析服务正常"}"""
-        val openAiEnvelope = """{"choices":[{"message":{"content":${org.json.JSONObject.quote(contentJson)}}}]}"""
-        server.enqueue(MockResponse().setBody(openAiEnvelope))
-
-        AiTextClient.probe(
-            baseUrl = server.url("/").toString(),
-            apiKey = "test-key",
-            model = "test-model",
-            format = AiTextClient.Format.OPENAI,
-            extraHeaders = mapOf("x-opencode-session" to "ses_0123456789abcdef0123456789abcdef"),
-        )
-        assertEquals(
-            "ses_0123456789abcdef0123456789abcdef",
-            server.takeRequest().getHeader("x-opencode-session"),
-        )
     }
 
     @Test
@@ -256,31 +169,6 @@ class SecondAiServiceTest {
     }
 
     @Test
-    fun zenAccessRestrictionSurfacesAccurateMessageNotKeyAdvice() {
-        // 真实实测：OpenCode Zen 对 public 接入点返回 400 MissingSessionID。
-        // 若上游错误体被丢弃，UI 只能显示「请检查 API Key」——而 Zen 根本不要用户填 Key，属误导。
-        val zenError = """{"type":"error","error":{"type":"MissingSessionID",""" +
-            """"message":"Error from provider (Console): OpenCode's free tier can only be used in OpenCode"}}"""
-        server.enqueue(MockResponse().setResponseCode(400).setBody(zenError))
-
-        val failure = runCatching {
-            AiTextClient.probe(
-                baseUrl = server.url("/").toString(),
-                apiKey = OpenCodeZenCatalog.PUBLIC_KEY,
-                model = OpenCodeZenCatalog.CANDIDATE_MODEL,
-                format = AiTextClient.Format.OPENAI,
-            )
-        }.exceptionOrNull()
-
-        val raw = failure?.message.orEmpty()
-        assertTrue("上游错误类型必须保留，否则无法本地化：$raw", raw.contains("MissingSessionID"))
-        assertFalse("不得再给出误导性的 Key 建议：$raw", raw.contains("请检查 API Key 和服务地址"))
-
-        val localized = OpenCodeZenCatalog.localizeZenError(raw)
-        assertTrue("应落到 Zen 限制专用文案：$localized", localized.contains("未验证可用"))
-    }
-
-    @Test
     fun upstreamErrorExtractionDropsBodyButKeepsDiagnosis() {
         val body = """{"error":{"status":"PERMISSION_DENIED","message":"API key not valid","details":[1,2,3]}}"""
         val extracted = AiTextClient.extractUpstreamError(body)
@@ -301,5 +189,10 @@ class SecondAiServiceTest {
         val sanitized2 = AiTextClient.sanitizeError(msgWithBearer)
         assertFalse(sanitized2.contains("sk-proj-123456789abcdef"))
         assertTrue(sanitized2.contains("Bearer ***"))
+
+        val msgWithRawSk = "Upstream failed: invalid sk-AbCdEf1234567890 token"
+        val sanitized3 = AiTextClient.sanitizeError(msgWithRawSk)
+        assertFalse(sanitized3.contains("sk-AbCdEf1234567890"))
+        assertTrue(sanitized3.contains("sk-***"))
     }
 }

@@ -46,7 +46,6 @@ object AiTextClient {
         model: String,
         format: Format,
         enableSearch: Boolean = false,
-        extraHeaders: Map<String, String> = emptyMap(),
     ): JSONObject {
         when (format) {
             Format.GEMINI -> return generateGemini(
@@ -56,7 +55,6 @@ object AiTextClient {
                 apiKey,
                 model,
                 enableSearch,
-                extraHeaders,
             )
             Format.OPENAI -> return generateOpenAI(
                 systemPrompt,
@@ -64,7 +62,6 @@ object AiTextClient {
                 baseUrl,
                 apiKey,
                 model,
-                extraHeaders,
             )
         }
     }
@@ -84,7 +81,6 @@ object AiTextClient {
         apiKey: String,
         model: String,
         format: Format,
-        extraHeaders: Map<String, String> = emptyMap(),
     ): String {
         val response = generate(
             systemPrompt = "你是连通性自检端点。只返回严格JSON，格式如下：{\"sessionContext\":\"自检通过\",\"note\":\"分析服务正常\"}",
@@ -94,7 +90,6 @@ object AiTextClient {
             model = model,
             format = format,
             enableSearch = false,
-            extraHeaders = extraHeaders,
         )
         val sessionContext = if (response.has("sessionContext") && !response.isNull("sessionContext")) {
             response.optString("sessionContext", "").trim()
@@ -135,6 +130,7 @@ object AiTextClient {
             .replace(Regex("(?i)key=[^&\\s]+"), "key=***")
             .replace(Regex("(?i)bearer\\s+[^\\s]+"), "Bearer ***")
             .replace(Regex("AIza[0-9A-Za-z-_]{35}"), "AIza***")
+            .replace(Regex("sk-[0-9A-Za-z_-]{8,}"), "sk-***")
             .take(120)
     }
 
@@ -147,6 +143,11 @@ object AiTextClient {
      */
     internal fun normalizeBaseUrl(baseUrl: String): String {
         var url = baseUrl.trim().trimEnd('/')
+        if (url.startsWith("wss://", ignoreCase = true)) {
+            url = "https://" + url.substring(6)
+        } else if (url.startsWith("ws://", ignoreCase = true)) {
+            url = "http://" + url.substring(5)
+        }
         val versionTails = listOf("/v1beta/models", "/v1/models", "/v1beta", "/v1")
         var trimmed = true
         while (trimmed) {
@@ -188,7 +189,7 @@ object AiTextClient {
         http.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
-                Log.w(TAG, "listModels error ${resp.code}: ${body.take(300)}")
+                Log.w(TAG, "listModels error ${resp.code}: ${sanitizeError(body.take(300))}")
                 error("拉取模型列表失败（${resp.code}）")
             }
             return parseModels(body, format)
@@ -200,9 +201,12 @@ object AiTextClient {
         format: Format,
         apiKey: String,
     ): String = when (format) {
-        Format.GEMINI -> normalizeBaseUrl(baseUrl) + "/v1beta/models?key=$apiKey"
+        Format.GEMINI -> normalizeBaseUrl(baseUrl) + "/v1beta/models?key=" + urlEncodeQuery(apiKey)
         Format.OPENAI -> normalizeBaseUrl(baseUrl) + "/v1/models"
     }
+
+    private fun urlEncodeQuery(value: String): String =
+        java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     private fun parseModels(body: String, format: Format): List<String> {
         val root = JSONObject(body)
@@ -235,10 +239,9 @@ object AiTextClient {
         apiKey: String,
         model: String,
         enableSearch: Boolean = false,
-        extraHeaders: Map<String, String> = emptyMap(),
     ): JSONObject {
         val modelId = model.removePrefix("models/")
-        val url = normalizeBaseUrl(baseUrl) + "/v1beta/models/${modelId}:generateContent?key=$apiKey"
+        val url = normalizeBaseUrl(baseUrl) + "/v1beta/models/${modelId}:generateContent?key=" + urlEncodeQuery(apiKey)
 
         val parts = org.json.JSONArray()
         parts.put(JSONObject().put("text", userPrompt))
@@ -277,7 +280,6 @@ object AiTextClient {
         val req = Request.Builder()
             .url(url)
             .post(bodyBytes.toRequestBody(jsonMedia))
-            .apply { extraHeaders.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) header(k, v) } }
             .build()
 
         http.newCall(req).execute().use { resp ->
@@ -320,7 +322,6 @@ object AiTextClient {
         baseUrl: String,
         apiKey: String,
         model: String,
-        extraHeaders: Map<String, String> = emptyMap(),
     ): JSONObject {
         val url = normalizeBaseUrl(baseUrl) + "/v1/chat/completions"
 
@@ -351,7 +352,6 @@ object AiTextClient {
         val req = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $apiKey")
-            .apply { extraHeaders.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) header(k, v) } }
             .post(bodyObj.toString().toRequestBody(jsonMedia))
             .build()
 

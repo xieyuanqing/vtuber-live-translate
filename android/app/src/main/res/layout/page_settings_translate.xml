@@ -32,12 +32,45 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:padding="@dimen/space_16">
+                <TextView
+                    style="@style/FieldLabel"
+                    android:layout_marginTop="0dp"
+                    android:labelFor="@id/liveProviderPicker"
+                    android:text="@string/live_provider_hint"/>
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Field"
+                    android:layout_marginTop="@dimen/space_8"
+                    android:layout_marginBottom="0dp"
+                    app:hintEnabled="false"
+                    app:endIconMode="dropdown_menu">
+                    <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                        android:id="@+id/liveProviderPicker"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:paddingHorizontal="16dp"
+                        android:minHeight="@dimen/touch_target"
+                        android:textSize="15sp"
+                        android:inputType="none"
+                        android:importantForAutofill="no"
+                        android:maxLines="1"/>
+                </com.google.android.material.textfield.TextInputLayout>
+                <TextView
+                    android:id="@+id/tvLiveProviderHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_8"
+                    android:lineSpacingExtra="2dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"/>
                 <!-- Key 行：字段 + 行内粘贴。 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_12"
                     android:orientation="horizontal">
                     <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilLiveKey"
                         style="@style/Field"
                         android:layout_width="0dp"
                         android:layout_marginTop="0dp"
@@ -60,25 +93,44 @@
                         android:layout_width="wrap_content"
                         android:layout_gravity="top"
                         android:layout_marginStart="@dimen/space_8"
-                        android:minHeight="40dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         android:text="@string/btn_paste_key"/>
                 </LinearLayout>
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnViewApiKeyTutorial"
                     style="@style/FieldLinkButton"
+                    android:layout_marginTop="@dimen/grid_4"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
                     android:text="@string/btn_view_api_key_tutorial"/>
-                <!-- 自检：一个小按钮 + 行内结果。 -->
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/tilQwenHost"
+                    style="@style/Field"
+                    android:layout_marginTop="@dimen/space_8"
+                    android:hint="@string/qwen_host_hint"
+                    app:helperText="@string/qwen_host_helper">
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etQwenHost"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:importantForAutofill="no"
+                        android:inputType="textUri"
+                        android:maxLines="2"
+                        android:textSize="14sp"/>
+                </com.google.android.material.textfield.TextInputLayout>
+                <!-- 自检：浅蓝 Tonal 按钮 + 行内结果。 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_8"
+                    android:layout_marginTop="@dimen/space_12"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTestTranslateConnection"
-                        style="@style/FieldActionButton"
+                        style="@style/LuminousSecondaryButton"
                         android:layout_width="wrap_content"
-                        android:minHeight="40dp"
+                        android:layout_height="wrap_content"
                         android:text="@string/btn_test_connection"/>
                     <TextView
                         android:id="@+id/tvTranslateTestStatus"
@@ -93,8 +145,9 @@
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-        <!-- 可选项统一收进折叠卡，两行形态一致。 -->
+        <!-- 仅支持连接调节的服务显示此卡。 -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/geminiConnectionOptionsCard"
             style="@style/LuminousCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -104,36 +157,6 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingVertical="@dimen/space_8">
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnConnectionOptions"
-                    style="@style/DisclosureRow"
-                    android:text="@string/settings_translate_custom_address"/>
-                <LinearLayout
-                    android:id="@+id/connectionOptions"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="@dimen/space_16"
-                    android:paddingBottom="@dimen/space_8"
-                    android:visibility="gone">
-                    <com.google.android.material.textfield.TextInputLayout
-                        style="@style/Field"
-                        android:hint="@string/hint_api_base_url"
-                        app:helperText="@string/helper_api_base_url">
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/etBaseUrl"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:importantForAutofill="no"
-                            android:inputType="textUri"
-                            android:maxLines="1"
-                            android:textSize="14sp"/>
-                    </com.google.android.material.textfield.TextInputLayout>
-                </LinearLayout>
-                <com.google.android.material.divider.MaterialDivider
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_16"/>
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTranslateAdvanced"
                     style="@style/DisclosureRow"

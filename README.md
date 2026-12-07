@@ -9,7 +9,7 @@ Microphone interpretation · In-app audio capture · System overlay subtitles
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)
-![Version](https://img.shields.io/badge/version-2.6.1-0058BC)
+![Version](https://img.shields.io/badge/version-2.8.0-0058BC)
 
 [简体中文](README.zh-CN.md) · [Download APK](https://github.com/xieyuanqing/vtuber-live-translate/releases/latest) · [Docs](docs/README.md)
 
@@ -60,7 +60,7 @@ Microphone AudioRecord ───────────┐
                                   ├─→ PCM16 / 16 kHz / mono / 100 ms
 App audio AudioPlaybackCapture ───┘
                                       ↓
-                            Gemini Live Translate
+                         Gemini / Qwen Live Translate
                                       ↓
                               SubtitleStabilizer
                          ┌────────────┼────────────┐
@@ -71,12 +71,27 @@ App audio AudioPlaybackCapture ───┘
 The real-time pipeline runs inside the `CaptureService` foreground service:
 
 - `PcmProcessor` — resampling and chunking
-- `GeminiLiveClient` — WebSocket, audio queue, proactive rotation and reconnection
+- `GeminiLiveClient` / `QwenLiveClient` — WebSocket, audio queue, proactive rotation and reconnection
 - `SubtitleStabilizer` — streaming segmentation, deduplication and confirmed lines
 - `StatusBus` — read-only session state snapshot for the UI
 - `SubtitleOverlay` / `TranscriptLogger` — overlay rendering and local history
 
 Background analysis AI is a separate path and never touches the real-time audio connection.
+
+
+### Gemini 4 Live first & Qwen 3.8 option (2.8.0)
+
+New installations default to **Gemini 4 Live** (`models/gemini-4-live-translate` with `responseModalities: ["TEXT"]`), while **Qwen 3.8 LiveTranslate** (`qwen3.8-livetranslate-flash-realtime`) is available as the second option. Existing service selections are preserved. Choose **Settings → Speech Translation Service** to switch services, configure credentials/endpoints, and test the handshake. Gemini and Qwen keep independent Android Keystore-encrypted credentials, and both Live and Video modes share the selected service.
+
+Gemini uses your home source/target languages, scene prompt, and session background. Qwen detects the source language automatically, uses your selected target (Simplified Chinese maps to `zh`; Traditional Chinese is rejected before capture starts), and only sends explicit `source = translation` pairs (up to 12) in `corpus.phrases` — free-form scene prompts, session background and the Gemini echo option are not sent to Qwen. Qwen rotates every 120 seconds with a finish event and up to 3 seconds tail wait; reconnections retain a bounded audio queue.
+
+The OpenCode Zen free analysis integration, fixed endpoint, model catalog and dedicated headers have been removed. Background analysis keeps Gemini and Custom. An old selection of the removed service opens the Gemini configuration; check your own credentials before requesting analysis.
+
+Session material accepts explicit `source = translation` pairs, up to 12. AI analysis previews background and pairs before confirmation; applying appends to the session input without overwriting handwritten material. Qwen receives only these pairs, not scene prompts or free-form background. There is no persistent glossary. Switching services preserves language drafts.
+
+`LiveTranslationClient` and the provider registry separate protocol handling from capture, permissions, subtitles and history. Future Microsoft or Doubao integrations can add a client and registry entry. [Integration guide (Chinese)](docs/09-streaming-providers.md).
+
+Current version: **2.8.0 / 41**. A connection test only verifies the handshake; real audio, quality and long phone sessions still require live testing with your own account.
 
 ## Getting started
 
@@ -95,7 +110,7 @@ Requires JDK 17 and Android SDK 35. The `android/app/debug.keystore` in this rep
 
 ### First run
 
-1. Open **Settings → Translation Service** and enter a Gemini API key (separate multiple keys with commas). Use *Custom service address* if you go through a proxy.
+1. Open **Settings → Speech Translation Service**, select **Gemini 4** (default) or **Qwen 3.8**, enter your API key (comma-separated keys for Gemini) and endpoint if needed, then test the connection.
 2. Pick source language, target language and a scene on the Live or Video home screen. Edit prompts in the scene library when needed.
 3. Grant microphone permission for Live; Video additionally needs overlay permission and a MediaProjection prompt on every start.
 4. Once a session starts the page switches to a subtitle-focused running state, and returns to configuration when you stop.
@@ -105,7 +120,7 @@ Background analysis AI is configured separately under **Settings → Background 
 ## Requirements
 
 - Android 10 (API 29) or newer
-- Network access to a Gemini Live Translate endpoint
+- Network access to the selected Gemini or Qwen translation endpoint
 - At least one valid API key
 
 Video subtitles have two additional system constraints:
@@ -176,15 +191,13 @@ Full index in [docs/README.md](docs/README.md). Most of it is written in Chinese
 
 ## Current status
 
-Current version **v2.6.1 (versionCode 39)**.
+Current version **v2.8.0 (versionCode 41)**.
 
-This release is about quieting the interface down:
+This release upgrades Gemini Live to **Gemini 4**, improves stability/security, and cleans up the UI:
 
-- **One skeleton for both service pages** — Translation Service and Background Analysis AI now share the same structure (inputs → a small self-test button → collapsible rows for optional settings), with buttons split into three weight tiers instead of a screenful of equally loud blocks.
-- **In-place model dropdown** — a refresh icon sits next to the model field; tapping it fetches the list and expands a dropdown right there, replacing the old full-screen picker panel.
-- **Slimmer overlay** — control buttons went from 44dp to 28dp, and collapsing now leaves a thin blue bar hugging the screen edge (10dp visible, 28dp touch target, the difference rendered as a halo fading inward).
-- **Fixed the control bar that never auto-hid** — the old implementation scheduled the hide inside a refresh callback that fires on every subtitle line, so the countdown was reset forever. Controls are now toggled by tapping a blank area of the panel.
-- **Scene library follows the UI language** (2.6.1) — untouched built-in scenes localise both their name and description, while anything you edited is kept verbatim. This also fixed a subtler problem: the UI language at first run was frozen into storage and leaked into the scene name sent to the model.
+- **Gemini 4 Live (TEXT modality) as default, Qwen 3.8 secondary** — upgraded from the removed `gemini-3.5-live-translate-preview` to `models/gemini-4-live-translate` (`responseModalities: ["TEXT"]`), added `LiveTranslationProvider` / `LiveTranslationClient` abstraction, removed OpenCode Zen, and supported per-session `source = translation` pairs for Qwen.
+- **Settings & Home UI cleanup** — reorganized Settings into **Translation** and **App & System**, unified Speech Translation Service and Background Analysis AI field ordering/spacing/button hierarchy, fixed stretched chevron icons and wrapping action links, styled Qwen capability notices cleanly without mis-tapping into the scene library, and deduplicated end-of-sentence repeats in both the in-app stream and overlay.
+- **Reliability, history & update hardening** — converted the History list to `RecyclerView`, fixed deletion of interrupted sessions killed by the OS (with orphan `endedAt` repair on launch), added 4h WakeLock auto-renewal for long sessions, protected Keystore credentials against empty-key misdetection or unreadable overwrite, and enforced APK SHA-256 verification before in-app update installation.
 
 See the [dev log](docs/04-dev-log.md) for the full change and verification record.
 

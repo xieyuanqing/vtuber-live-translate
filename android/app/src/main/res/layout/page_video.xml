@@ -42,7 +42,7 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingHorizontal="@dimen/space_12"
-                    android:paddingVertical="@dimen/space_8">
+                    android:paddingVertical="@dimen/grid_4">
 
                     <com.google.android.material.textfield.TextInputLayout
                         style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
@@ -59,6 +59,7 @@
                             android:id="@+id/acVideoSourceLang"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:minHeight="@dimen/touch_target"
                             android:background="@android:color/transparent"
                             android:gravity="center"
                             android:inputType="none"
@@ -94,6 +95,7 @@
                             android:id="@+id/acVideoTargetLang"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:minHeight="@dimen/touch_target"
                             android:background="@android:color/transparent"
                             android:gravity="center"
                             android:inputType="none"
@@ -229,12 +231,7 @@
                         android:layout_marginTop="@dimen/grid_4"
                         android:text="@string/video_plan_summary_default"
                         android:textColor="@color/text_muted"
-                        android:textSize="12sp" />
-
-                    <TextView
-                        android:id="@+id/tvCurrentProfile"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:textSize="12sp"
                         android:visibility="gone" />
 
                     <HorizontalScrollView
@@ -254,6 +251,20 @@
                             app:singleSelection="true" />
                     </HorizontalScrollView>
                 </LinearLayout>
+
+                <!-- 按服务能力或目标语言限制展示的样式化提示条；独立于场景卡点击。 -->
+                <TextView
+                    android:id="@+id/tvCurrentProfile"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_12"
+                    android:background="@drawable/bg_history_context"
+                    android:lineSpacingExtra="2dp"
+                    android:paddingHorizontal="@dimen/space_12"
+                    android:paddingVertical="10dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
 
                 <!-- 视频背景：默认折叠 -->
                 <com.google.android.material.card.MaterialCardView
@@ -317,6 +328,15 @@
                                 android:textSize="13sp"
                                 android:textStyle="bold"
                                 android:visibility="gone" />
+
+                            <ImageView
+                                android:id="@+id/ivVideoSessionContextChevron"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginStart="@dimen/space_8"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right_24"
+                                app:tint="@color/text_muted" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -337,10 +357,12 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:inputType="textUri"
-                                    android:maxLines="2" />
+                                    android:maxLines="2"
+                                    android:textSize="14sp" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/tilVideoSessionContext"
                                 style="@style/Field"
                                 android:layout_marginTop="@dimen/space_12"
                                 android:hint="@string/hint_session_context"
@@ -353,31 +375,27 @@
                                     android:gravity="top"
                                     android:inputType="textCapSentences|textMultiLine"
                                     android:minLines="3"
-                                    android:maxLines="7" />
+                                    android:maxLines="7"
+                                    android:textSize="14sp" />
                             </com.google.android.material.textfield.TextInputLayout>
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnVideoAnalyzeContext"
                                 style="@style/LuminousSecondaryButton"
                                 android:layout_width="match_parent"
-                                android:layout_height="48dp"
+                                android:layout_height="wrap_content"
+                                android:minHeight="@dimen/touch_target"
                                 android:layout_marginTop="@dimen/space_12"
                                 android:text="@string/video_btn_ai_fetch_context" />
 
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="@dimen/space_8"
-                                android:text="@string/video_ai_fetch_tip"
-                                android:textColor="@color/text_muted"
-                                android:textSize="12sp" />
-
                             <LinearLayout
+                                android:id="@+id/rowVideoAnalyzeStatus"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="@dimen/space_8"
                                 android:gravity="center_vertical"
-                                android:orientation="horizontal">
+                                android:orientation="horizontal"
+                                android:visibility="gone">
 
                                 <TextView
                                     android:id="@+id/tvVideoAnalyzeStatus"
@@ -451,7 +469,8 @@
                                         android:id="@+id/btnVideoApplyAnalysis"
                                         style="@style/LuminousSecondaryButton"
                                         android:layout_width="0dp"
-                                        android:layout_height="48dp"
+                                        android:layout_height="wrap_content"
+                                        android:minHeight="@dimen/touch_target"
                                         android:layout_marginEnd="@dimen/space_8"
                                         android:layout_weight="1"
                                         android:text="@string/btn_apply_analysis" />
@@ -460,7 +479,8 @@
                                         android:id="@+id/btnVideoDiscardAnalysis"
                                         style="@style/Widget.Material3.Button.TextButton"
                                         android:layout_width="0dp"
-                                        android:layout_height="48dp"
+                                        android:layout_height="wrap_content"
+                                        android:minHeight="@dimen/touch_target"
                                         android:layout_weight="1"
                                         android:text="@string/btn_discard_analysis" />
                                 </LinearLayout>
@@ -475,7 +495,8 @@
             android:id="@+id/btnToggle"
             style="@style/LuminousPrimaryButton"
             android:layout_width="match_parent"
-            android:layout_height="@dimen/primary_action_height"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/primary_action_height"
             android:layout_marginHorizontal="@dimen/page_margin"
             android:layout_marginTop="@dimen/space_8"
             android:layout_marginBottom="@dimen/space_16"

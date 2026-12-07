@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_provider_hint">Speech translation service</string>
+    <string name="live_qwen_context_hint">Prepare session material with AI, or enter one “source = translation” pair per line (up to 12)</string>
+    <string name="live_qwen_context_label">Session material and word pairs</string>
+    <string name="live_setup_guide">Setup guide for this service</string>
+    <string name="rt_live_unsupported_target">%1$s does not support %2$s. Choose another target language.</string>
+    <string name="rt_live_capabilities_qwen">%1$s · Auto source; scene prompts not sent; %2$d word pairs found.</string>
+    <string name="rt_ctx_preview_background">Prepared background</string>
+    <string name="rt_ctx_preview_phrases">Session word pairs (%1$d)</string>
+    <string name="rt_ctx_qwen_preview_note">Qwen receives only word pairs. This background stays as session material and is not sent to Qwen.</string>
+    <string name="rt_ctx_status_preview_ready_phrases">Material prepared with %1$d word pairs. Confirm to add to the input.</string>
+    <string name="rt_ctx_header_qwen">Session Pairs &amp; Notes · Optional</string>
+    <string name="rt_scene_library_qwen_hint">Using Qwen 3.8: scene prompts apply only after switching to Gemini 4; your edits are still saved.</string>
+    <string name="live_gemini">Gemini 4</string>
+    <string name="live_qwen">Qwen 3.8</string>
+    <string name="qwen_host_hint">Model Studio workspace hostname</string>
+    <string name="qwen_host_helper">For example xxx.cn-beijing.maas.aliyuncs.com, or a Singapore workspace hostname. Do not enter the console URL.</string>
+    <string name="qwen_key_hint">Qwen API Key</string>
+    <string name="qwen_key_helper">One key for this workspace, encrypted separately from Gemini.</string>
+    <string name="qwen_live_description">Qwen 3.8 · Auto-detects source (Traditional Chinese unsupported); uses session word pairs only.</string>
+    <string name="gemini_live_description">Gemini 4 Live · Uses home languages, scene prompt and session background.</string>
+    <string name="live_fill_key_first">Enter an API key for the selected translation service first</string>
+    <string name="qwen_invalid_host">Enter a valid Beijing or Singapore Model Studio workspace hostname</string>
+</resources>

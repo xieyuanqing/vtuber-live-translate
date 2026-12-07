@@ -7,6 +7,8 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import com.xyq.livetranslate.AiTextClient
+import com.xyq.livetranslate.LiveTranslationProvider
 import com.xyq.livetranslate.CaptureService
 import com.xyq.livetranslate.PromptBuilder
 import com.xyq.livetranslate.R
@@ -14,8 +16,10 @@ import com.xyq.livetranslate.SceneLibraryStore
 import com.xyq.livetranslate.SessionPromptContext
 import com.xyq.livetranslate.SettingsStore
 import com.xyq.livetranslate.StatusBus
+import com.xyq.livetranslate.TranslationLanguageCatalog
 import com.xyq.livetranslate.TranslationMode
 import com.xyq.livetranslate.TranslationPlanStore
+import org.json.JSONObject
 
 internal enum class PendingSessionStage {
     READY,
@@ -27,8 +31,7 @@ internal enum class PendingSessionStage {
 /**
  * Activity 在启动外部权限流程前冻结的内容/模式快照。
  *
- * 这里只保存 Service Intent 所需的非敏感内容；API Key 与运行参数
- * 仍由 CaptureService 在真正启动时从 Store 读取并冻结。
+ * 连接配置也在权限请求前冻结；Key 只以 Keystore 密文存入 Bundle / Intent。
  */
 internal data class PendingSessionSnapshot(
     val captureMode: String,
@@ -39,6 +42,15 @@ internal data class PendingSessionSnapshot(
     val sceneLabel: String,
     val sessionTitle: String,
     val sessionContext: String,
+    val liveProvider: String = SettingsStore.LIVE_GEMINI,
+    val liveEndpoint: String = SettingsStore.DEFAULT_BASE_URL,
+    val liveKeysEnc: String = "",
+    val liveSetupJson: String = "",
+    val livePhrasesJson: String = "{}",
+    val echoTargetLanguage: Boolean = true,
+    val rotateAfterMs: Long = SettingsStore.DEFAULT_ROTATE_SECONDS * 1000L,
+    val stabilizerIdleMs: Long = SettingsStore.DEFAULT_STAB_IDLE_MS.toLong(),
+    val stabilizerMaxChars: Int = SettingsStore.DEFAULT_STAB_MAX_CHARS,
     val stage: PendingSessionStage = PendingSessionStage.READY,
 )
 
@@ -150,6 +162,15 @@ internal class SessionCoordinator(
         outState.putString(STATE_PENDING_SCENE_LABEL, snapshot.sceneLabel)
         outState.putString(STATE_PENDING_TITLE, snapshot.sessionTitle)
         outState.putString(STATE_PENDING_CONTEXT, snapshot.sessionContext)
+        outState.putString(CaptureService.EXTRA_LIVE_PROVIDER, snapshot.liveProvider)
+        outState.putString(CaptureService.EXTRA_LIVE_ENDPOINT, snapshot.liveEndpoint)
+        outState.putString(CaptureService.EXTRA_LIVE_KEYS_ENC, snapshot.liveKeysEnc)
+        outState.putString(CaptureService.EXTRA_LIVE_SETUP, snapshot.liveSetupJson)
+        outState.putString(CaptureService.EXTRA_LIVE_PHRASES, snapshot.livePhrasesJson)
+        outState.putBoolean(CaptureService.EXTRA_ECHO_TARGET, snapshot.echoTargetLanguage)
+        outState.putLong(CaptureService.EXTRA_ROTATE_MS, snapshot.rotateAfterMs)
+        outState.putLong(CaptureService.EXTRA_STAB_IDLE_MS, snapshot.stabilizerIdleMs)
+        outState.putInt(CaptureService.EXTRA_STAB_MAX_CHARS, snapshot.stabilizerMaxChars)
     }
 
     fun restoreState(savedState: Bundle?) {
@@ -169,6 +190,15 @@ internal class SessionCoordinator(
             sceneLabel = savedState.getString(STATE_PENDING_SCENE_LABEL).orEmpty(),
             sessionTitle = savedState.getString(STATE_PENDING_TITLE).orEmpty(),
             sessionContext = savedState.getString(STATE_PENDING_CONTEXT).orEmpty(),
+            liveProvider = savedState.getString(CaptureService.EXTRA_LIVE_PROVIDER, SettingsStore.LIVE_GEMINI),
+            liveEndpoint = savedState.getString(CaptureService.EXTRA_LIVE_ENDPOINT, SettingsStore.DEFAULT_BASE_URL),
+            liveKeysEnc = savedState.getString(CaptureService.EXTRA_LIVE_KEYS_ENC).orEmpty(),
+            liveSetupJson = savedState.getString(CaptureService.EXTRA_LIVE_SETUP).orEmpty(),
+            livePhrasesJson = savedState.getString(CaptureService.EXTRA_LIVE_PHRASES, "{}"),
+            echoTargetLanguage = savedState.getBoolean(CaptureService.EXTRA_ECHO_TARGET, true),
+            rotateAfterMs = savedState.getLong(CaptureService.EXTRA_ROTATE_MS, SettingsStore.DEFAULT_ROTATE_SECONDS * 1000L),
+            stabilizerIdleMs = savedState.getLong(CaptureService.EXTRA_STAB_IDLE_MS, SettingsStore.DEFAULT_STAB_IDLE_MS.toLong()),
+            stabilizerMaxChars = savedState.getInt(CaptureService.EXTRA_STAB_MAX_CHARS, SettingsStore.DEFAULT_STAB_MAX_CHARS),
             stage = stage,
         )
         pendingSnapshot = restored.takeIf(::isValidSnapshot)
@@ -197,22 +227,39 @@ internal class SessionCoordinator(
         val mode = promptMode(captureMode)
         persistDraftInputs()
         val plan = TranslationPlanStore.loadDraft(context, mode)
-        if (SettingsStore.apiKeyList(context).isEmpty()) {
-            host.toast(context.getString(R.string.rt_toast_fill_gemini_api_key_first))
+        val provider = LiveTranslationProvider.selected(context)
+        val keys = provider.apiKeysRaw(context)
+        if (!provider.hasApiKey(keys)) {
+            host.toast(context.getString(R.string.live_fill_key_first))
             host.openTranslationSettings()
             return null
         }
 
+        if (!provider.supportsTargetLanguage(plan.targetLanguageCode)) {
+            host.toast(
+                context.getString(
+                    R.string.rt_live_unsupported_target,
+                    context.getString(provider.labelRes),
+                    TranslationLanguageCatalog.target(plan.targetLanguageCode).label,
+                ),
+            )
+            return null
+        }
         val scene = SceneLibraryStore.resolve(context, mode, plan.scenePresetId)
         val sessionContext = requireSessionContextAccess().current(mode)
+        val prompt = PromptBuilder.build(scene = scene, context = sessionContext, plan = plan)
+        val config = try {
+            provider.freeze(context, prompt, plan.targetLanguageCode, sessionContext.manualContext)
+        } catch (e: IllegalArgumentException) {
+            val safeMsg = AiTextClient.sanitizeError(e.message ?: context.getString(R.string.qwen_invalid_host))
+            host.toast(safeMsg)
+            host.openTranslationSettings()
+            return null
+        }
         return PendingSessionSnapshot(
             captureMode = captureMode,
-            prompt = PromptBuilder.build(
-                scene = scene,
-                context = sessionContext,
-                plan = plan,
-            ),
-            sourceLanguageCode = plan.sourceLanguageCode,
+            prompt = prompt,
+            sourceLanguageCode = if (provider.supportsSourceLanguage) plan.sourceLanguageCode else "auto",
             targetLanguageCode = plan.targetLanguageCode,
             scenePresetId = scene.id,
             sceneLabel = scene.label,
@@ -221,6 +268,15 @@ internal class SessionCoordinator(
                 TranslationMode.VIDEO -> context.getString(R.string.rt_history_title_video)
             },
             sessionContext = sessionContext.manualContext.trim(),
+            liveProvider = provider.id,
+            liveEndpoint = config.endpoint,
+            liveKeysEnc = config.keysEnc,
+            liveSetupJson = config.setupJson,
+            livePhrasesJson = JSONObject(config.phrases).toString(),
+            echoTargetLanguage = config.echoTargetLanguage,
+            rotateAfterMs = config.rotateAfterMs,
+            stabilizerIdleMs = SettingsStore.stabIdleMs(context).toLong(),
+            stabilizerMaxChars = SettingsStore.stabMaxChars(context),
         )
     }
 
@@ -290,6 +346,15 @@ internal class SessionCoordinator(
         Intent(context, CaptureService::class.java)
             .setAction(CaptureService.ACTION_START)
             .putExtra(CaptureService.EXTRA_MODE, snapshot.captureMode)
+            .putExtra(CaptureService.EXTRA_LIVE_PROVIDER, snapshot.liveProvider)
+            .putExtra(CaptureService.EXTRA_LIVE_ENDPOINT, snapshot.liveEndpoint)
+            .putExtra(CaptureService.EXTRA_LIVE_KEYS_ENC, snapshot.liveKeysEnc)
+            .putExtra(CaptureService.EXTRA_LIVE_SETUP, snapshot.liveSetupJson)
+            .putExtra(CaptureService.EXTRA_LIVE_PHRASES, snapshot.livePhrasesJson)
+            .putExtra(CaptureService.EXTRA_ECHO_TARGET, snapshot.echoTargetLanguage)
+            .putExtra(CaptureService.EXTRA_ROTATE_MS, snapshot.rotateAfterMs)
+            .putExtra(CaptureService.EXTRA_STAB_IDLE_MS, snapshot.stabilizerIdleMs)
+            .putExtra(CaptureService.EXTRA_STAB_MAX_CHARS, snapshot.stabilizerMaxChars)
             .putExtra(CaptureService.EXTRA_SESSION_PROMPT, snapshot.prompt)
             .putExtra(CaptureService.EXTRA_SOURCE_LANGUAGE, snapshot.sourceLanguageCode)
             .putExtra(CaptureService.EXTRA_TARGET_LANGUAGE, snapshot.targetLanguageCode)

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import com.xyq.livetranslate.SettingsStore
 import com.xyq.livetranslate.CaptureService
 import com.xyq.livetranslate.SessionPromptContext
 import com.xyq.livetranslate.StatusBus
@@ -52,10 +53,24 @@ class SessionCoordinatorTest {
         val host = FakeSessionHost()
         val contexts = FakeSessionContextAccess("context-before-permission")
         val coordinator = coordinator(host, contexts)
-        val frozen = snapshot(context = contexts.value)
+        val frozen = snapshot(context = contexts.value).copy(
+            liveProvider = SettingsStore.LIVE_QWEN,
+            liveEndpoint = "wss://original.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime",
+            liveKeysEnc = "encrypted-fixture",
+            liveSetupJson = "{\"type\":\"session.update\",\"session\":{\"translation\":{\"language\":\"zh\",\"corpus\":{\"phrases\":{\"エペ\":\"APEX\"}}}}}",
+            livePhrasesJson = "{\"エペ\":\"APEX\"}",
+            echoTargetLanguage = false,
+            rotateAfterMs = 120_000,
+            stabilizerIdleMs = 2000,
+            stabilizerMaxChars = 35,
+        )
 
         coordinator.beginPreparedSessionForTest(frozen)
         contexts.value = "context-after-permission"
+        SettingsStore.saveLiveProvider(context, SettingsStore.LIVE_GEMINI)
+        SettingsStore.saveQwenWorkspaceHost(context, "changed.cn-beijing.maas.aliyuncs.com")
+        SettingsStore.saveStabIdleMs(context, 5000)
+        SettingsStore.saveStabMaxChars(context, 75)
         host.granted += Manifest.permission.RECORD_AUDIO
         host.granted += Manifest.permission.POST_NOTIFICATIONS
         coordinator.onAudioPermissionResult()
@@ -69,7 +84,9 @@ class SessionCoordinatorTest {
         val firstHost = FakeSessionHost()
         val firstContexts = FakeSessionContextAccess("frozen-before-recreate")
         val first = coordinator(firstHost, firstContexts)
-        val frozen = snapshot(context = firstContexts.value)
+        val frozen = snapshot(context = firstContexts.value).copy(liveProvider = SettingsStore.LIVE_QWEN,
+            liveEndpoint = "frozen-endpoint", liveKeysEnc = "encrypted-fixture", liveSetupJson = "frozen-setup",
+            livePhrasesJson = "{\"エペ\":\"APEX\"}", stabilizerIdleMs = 2000, stabilizerMaxChars = 35)
         first.beginPreparedSessionForTest(frozen)
         val state = android.os.Bundle().also(first::saveState)
 
@@ -226,6 +243,15 @@ class SessionCoordinatorTest {
         assertEquals(snapshot.sceneLabel, intent.getStringExtra(CaptureService.EXTRA_SCENE_LABEL))
         assertEquals(snapshot.sessionTitle, intent.getStringExtra(CaptureService.EXTRA_SESSION_TITLE))
         assertEquals(snapshot.sessionContext, intent.getStringExtra(CaptureService.EXTRA_SESSION_CONTEXT))
+        assertEquals(snapshot.liveProvider, intent.getStringExtra(CaptureService.EXTRA_LIVE_PROVIDER))
+        assertEquals(snapshot.liveEndpoint, intent.getStringExtra(CaptureService.EXTRA_LIVE_ENDPOINT))
+        assertEquals(snapshot.liveKeysEnc, intent.getStringExtra(CaptureService.EXTRA_LIVE_KEYS_ENC))
+        assertEquals(snapshot.liveSetupJson, intent.getStringExtra(CaptureService.EXTRA_LIVE_SETUP))
+        assertEquals(snapshot.livePhrasesJson, intent.getStringExtra(CaptureService.EXTRA_LIVE_PHRASES))
+        assertEquals(snapshot.echoTargetLanguage, intent.getBooleanExtra(CaptureService.EXTRA_ECHO_TARGET, !snapshot.echoTargetLanguage))
+        assertEquals(snapshot.rotateAfterMs, intent.getLongExtra(CaptureService.EXTRA_ROTATE_MS, -1))
+        assertEquals(snapshot.stabilizerIdleMs, intent.getLongExtra(CaptureService.EXTRA_STAB_IDLE_MS, -1))
+        assertEquals(snapshot.stabilizerMaxChars, intent.getIntExtra(CaptureService.EXTRA_STAB_MAX_CHARS, -1))
         val contentKeys = setOf(
             CaptureService.EXTRA_MODE,
             CaptureService.EXTRA_SESSION_PROMPT,
@@ -235,6 +261,15 @@ class SessionCoordinatorTest {
             CaptureService.EXTRA_SCENE_LABEL,
             CaptureService.EXTRA_SESSION_TITLE,
             CaptureService.EXTRA_SESSION_CONTEXT,
+            CaptureService.EXTRA_LIVE_PROVIDER,
+            CaptureService.EXTRA_LIVE_ENDPOINT,
+            CaptureService.EXTRA_LIVE_KEYS_ENC,
+            CaptureService.EXTRA_LIVE_SETUP,
+            CaptureService.EXTRA_LIVE_PHRASES,
+            CaptureService.EXTRA_ECHO_TARGET,
+            CaptureService.EXTRA_ROTATE_MS,
+            CaptureService.EXTRA_STAB_IDLE_MS,
+            CaptureService.EXTRA_STAB_MAX_CHARS,
         )
         val expectedKeys = if (includeProjection) {
             contentKeys + CaptureService.EXTRA_RESULT_CODE + CaptureService.EXTRA_RESULT_DATA

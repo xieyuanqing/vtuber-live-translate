@@ -54,17 +54,6 @@
                         android:textAllCaps="false"
                         android:textSize="13sp"/>
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSecondAiServiceZen"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:minHeight="@dimen/touch_target"
-                        android:layout_weight="1"
-                        android:text="@string/service_opencode_zen"
-                        android:paddingHorizontal="@dimen/grid_4"
-                        android:textAllCaps="false"
-                        android:textSize="13sp"/>
-                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSecondAiServiceCustom"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="0dp"
@@ -76,46 +65,6 @@
                         android:textAllCaps="false"
                         android:textSize="13sp"/>
                 </com.google.android.material.button.MaterialButtonToggleGroup>
-                <!-- Zen 分支：无需凭据，只说明这是公开免费接入点。 -->
-                <LinearLayout
-                    android:id="@+id/containerZenInfo"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_12"
-                    android:background="@drawable/bg_history_context"
-                    android:orientation="vertical"
-                    android:padding="@dimen/space_12"
-                    android:visibility="gone">
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/zen_info_title"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp"
-                        android:textStyle="bold"/>
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/grid_4"
-                        android:text="@string/zen_privacy_notice"
-                        android:textColor="@color/warning"
-                        android:textSize="12sp"/>
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal">
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnZenDocLink"
-                            style="@style/FieldLinkButton"
-                            android:layout_width="0dp"
-                            android:layout_weight="1"
-                            android:text="@string/zen_view_docs"/>
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSecondAiSwitchService"
-                            style="@style/FieldLinkButton"
-                            android:text="@string/btn_switch_service"/>
-                    </LinearLayout>
-                </LinearLayout>
                 <!-- 自定义分支：先定接口格式，再填地址。 -->
                 <LinearLayout
                     android:id="@+id/containerCustomFormat"
@@ -155,7 +104,7 @@
                             android:textAllCaps="false"/>
                     </com.google.android.material.button.MaterialButtonToggleGroup>
                 </LinearLayout>
-                <!-- Key 行：字段 + 行内粘贴，整行随凭据需求显隐（Zen 不需要凭据）。 -->
+                <!-- Key 行：字段 + 行内粘贴。 -->
                 <LinearLayout
                     android:id="@+id/rowSecondAiKey"
                     android:layout_width="match_parent"
@@ -177,7 +126,8 @@
                             android:layout_height="wrap_content"
                             android:importantForAutofill="no"
                             android:inputType="textPassword"
-                            android:maxLines="1"/>
+                            android:maxLines="1"
+                            android:textSize="14sp"/>
                     </com.google.android.material.textfield.TextInputLayout>
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnPasteSecondAiKey"
@@ -185,24 +135,28 @@
                         android:layout_width="wrap_content"
                         android:layout_gravity="top"
                         android:layout_marginStart="@dimen/space_8"
-                        android:minHeight="40dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         android:text="@string/btn_paste_key"/>
                 </LinearLayout>
-                <!-- Gemini 专属的两个链接：申请官方 Key、复用翻译服务已填的 Key。 -->
+                <!-- Gemini 专属的两个链接：纵向排布，避免小屏水平挤压折行。 -->
                 <LinearLayout
                     android:id="@+id/containerGeminiActions"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal">
+                    android:layout_marginTop="@dimen/grid_4"
+                    android:orientation="vertical">
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSecondAiTutorial"
                         style="@style/FieldLinkButton"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         android:text="@string/btn_view_api_key_tutorial"/>
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnUseTranslateKeyForSecondAi"
                         style="@style/FieldLinkButton"
-                        android:layout_width="0dp"
-                        android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
                         android:text="@string/btn_use_translate_gemini_key"/>
                 </LinearLayout>
                 <com.google.android.material.textfield.TextInputLayout
@@ -217,7 +171,8 @@
                         android:layout_height="wrap_content"
                         android:importantForAutofill="no"
                         android:inputType="textUri"
-                        android:maxLines="2"/>
+                        android:maxLines="2"
+                        android:textSize="14sp"/>
                 </com.google.android.material.textfield.TextInputLayout>
                 <!-- 模型行：右侧刷新图标拉取模型，结果就地下拉选择，不弹全屏面板。 -->
                 <LinearLayout
@@ -239,7 +194,8 @@
                             android:layout_height="wrap_content"
                             android:importantForAutofill="no"
                             android:inputType="text"
-                            android:maxLines="1"/>
+                            android:maxLines="1"
+                            android:textSize="14sp"/>
                     </com.google.android.material.textfield.TextInputLayout>
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnRefreshSecondAiModels"
@@ -256,7 +212,7 @@
                     android:textColor="@color/text_muted"
                     android:textSize="12sp"
                     android:visibility="gone"/>
-                <!-- 自检：一个小按钮 + 行内结果，不占整行实底。 -->
+                <!-- 自检：浅蓝 Tonal 按钮 + 行内结果。 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -265,9 +221,9 @@
                     android:orientation="horizontal">
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTestSecondAi"
-                        style="@style/FieldActionButton"
+                        style="@style/LuminousSecondaryButton"
                         android:layout_width="wrap_content"
-                        android:minHeight="40dp"
+                        android:layout_height="wrap_content"
                         android:text="@string/btn_test_connection"/>
                     <TextView
                         android:id="@+id/tvSecondAiTestStatus"

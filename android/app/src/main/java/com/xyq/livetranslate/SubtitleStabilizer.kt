@@ -13,11 +13,15 @@ class SubtitleStabilizer(
     private val handler: Handler,
     private val idleCommitMs: Long = SettingsStore.DEFAULT_STAB_IDLE_MS.toLong(),
     private val maxCurrentChars: Int = SettingsStore.DEFAULT_STAB_MAX_CHARS,
+    private val incremental: Boolean = false,
     private val onRender: (confirmed: String, current: String) -> Unit,
 ) {
     companion object {
         private val TERMINATORS = charArrayOf('。', '！', '？', '…', '～', '!', '?')
     }
+
+    var commitSequence = 0L
+        private set
 
     private val current = StringBuilder()
     private var lastCommitted = ""
@@ -28,14 +32,21 @@ class SubtitleStabilizer(
 
     fun onFragment(t: String) {
         if (t.isEmpty()) return
-        appendWithOverlap(t)
+        if (incremental) current.append(t) else appendWithOverlap(t)
         commit(force = current.length >= maxCurrentChars)
         handler.removeCallbacks(idleCommit)
         if (current.isNotEmpty()) handler.postDelayed(idleCommit, idleCommitMs)
         render()
     }
 
+    fun finishOutput() {
+        handler.removeCallbacks(idleCommit)
+        commit(force = true)
+        render()
+    }
+
     fun reset() {
+        commitSequence = 0L
         handler.removeCallbacks(idleCommit)
         current.setLength(0)
         lastCommitted = ""
@@ -80,12 +91,15 @@ class SubtitleStabilizer(
             val sentence = s.trim()
             if (sentence.isEmpty()) continue
             // 连续重复：和上一句相同，或整句包含在上一句里 → 丢弃
-            if (sentence == lastCommitted || lastCommitted.contains(sentence)) continue
+            if (!incremental && (sentence == lastCommitted || lastCommitted.contains(sentence))) continue
             lastCommitted = sentence
             committed += sentence
         }
         // 一个服务端碎片可能同时包含多句；合并后一次交给下游，不能只留下最后一句。
-        if (committed.isNotEmpty()) lastCommitted = committed.joinToString(separator = "")
+        if (committed.isNotEmpty()) {
+            lastCommitted = committed.joinToString(separator = "")
+            commitSequence++
+        }
     }
 
     private fun splitSentences(s: String): List<String> {

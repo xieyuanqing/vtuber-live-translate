@@ -6,12 +6,12 @@
 
 流译是个人自用的原生 Android 实时翻译 App：
 
-- **同传**：麦克风 `AudioRecord` → Gemini Live Translate → App 内字幕。
-- **视频**：MediaProjection + AudioPlaybackCapture → Gemini Live Translate → App 内字幕与系统悬浮字幕。
+- **同传**：麦克风 `AudioRecord` → 所选实时翻译服务 → App 内字幕。
+- **视频**：MediaProjection + AudioPlaybackCapture → 所选实时翻译服务 → App 内字幕与系统悬浮字幕。
 - 定位是低延迟理解辅助，不追求发布级字幕，不做商店分发。
 - 默认运行形态仍是纯本地：用户填自己的 API Key，无需任何后端。
 
-当前版本：`2.6.0` / versionCode `38`。
+当前版本：`2.8.0` / versionCode `41`。默认服务为 **Gemini 4 Live**（`models/gemini-4-live-translate`，TEXT 模态），其次支持 **千问 3.8 LiveTranslate**。
 
 界面语言与翻译方向是两件独立的事：`AppLocale` 控制界面语言（跟随系统 / 简体中文 / English），
 翻译方向由每模式的 `TranslationPlan` 独立保存。**切换界面语言只允许改变 prompt 的一处**：
@@ -55,7 +55,7 @@ CaptureService
         ↓
   PcmProcessor（PCM16 / 16 kHz / mono / 100 ms）
         ↓
-  GeminiLiveClient（WebSocket、队列、轮换、重连）
+  LiveTranslationClient ← LiveTranslationProvider（Gemini 4 / 千问 3.8 的协议、队列、轮换、重连）
         ↓
   SubtitleStabilizer（确认行 / 当前行、切句、去重）
         ├─ StatusBus → MainActivity
@@ -67,9 +67,12 @@ CaptureService
 
 | 文件 | 职责 |
 |---|---|
-| `MainActivity.kt` | 四个主页面、设置子页、权限流程、会话快照与 UI 状态 |
+| `MainActivity.kt` & `ui/*.kt` | 四个主页面、设置子页、场景库、历史、会话快照、权限协调与 UI 控制器 |
 | `CaptureService.kt` | 前台服务和完整实时音频管线 |
-| `GeminiLiveClient.kt` | Gemini Live setup、WebSocket、主动轮换与断线重连 |
+| `GeminiLiveClient.kt` | Gemini 4 Live setup（TEXT 模态）、WebSocket、主动轮换与断线重连 |
+| `QwenLiveClient.kt` | 千问 3.8 setup、增量字幕、按协议去重与尾句等待 |
+| `LiveTranslationProvider.kt` / `LiveTranslationClient.kt` | 服务能力、配置冻结、工厂和音频/字幕接口（Gemini 优先，其次千问）；后续服务从这里接入 |
+| `QwenSessionHints.kt` | 本场显式词对解析，最多 12 对；不恢复持久术语库 |
 | `PcmProcessor.kt` | 音频重采样和分块 |
 | `SubtitleStabilizer.kt` | 流式字幕稳定、多句确认与去重 |
 | `SubtitleOverlay.kt` | WindowManager 悬浮字幕、拖动、独立暂停与侧边收起 |
@@ -151,3 +154,4 @@ GitHub Actions 工作流：`.github/workflows/android-debug.yml`。
 - 同传/视频空闲态与运行态是 `FrameLayout` 中的兄弟层；显隐必须作用于完整根容器，不能只隐藏内部内容，否则透明层会拦截触摸。
 - `SubtitleOverlay.show()` 需要处理悬浮窗权限竞态；视频模式创建失败时必须安全停止会话，不能让主线程崩溃。
 - 不要从旧开发日志恢复术语库、方案库或方案编辑器；当前边界以 README、`docs/README.md` 和本文件为准。
+- 千问不支持自由文本指令：只发送目标语言与本场 `原词 = 译词` 的 corpus；AI 先预览再确认，不把整段场景或背景伪装为指令。新增流式服务见 `docs/09-streaming-providers.md`。

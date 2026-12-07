@@ -122,6 +122,14 @@ class MainActivity : AppCompatActivity() {
             launchIntent = ::startActivity,
             toast = ::toast,
             onCheckUpdate = { updateController.check(manual = true) },
+            onLiveProviderChanged = {
+                if (::modeHomeControllers.isInitialized) {
+                    modeHomeControllers.values.forEach(ModeHomeController::refreshConfiguration)
+                }
+                if (::sessionContextController.isInitialized) {
+                    sessionContextController.refreshConfiguration()
+                }
+            },
         )
         updateController.onStatusChanged = settingsController::renderUpdateStatus
         sessionContextController = SessionContextController(
@@ -215,6 +223,12 @@ class MainActivity : AppCompatActivity() {
         }
         if (::modeHomeControllers.isInitialized) {
             modeHomeControllers.values.forEach(ModeHomeController::refreshConfiguration)
+        }
+        if (::sessionContextController.isInitialized) {
+            sessionContextController.refreshConfiguration()
+        }
+        if (::settingsController.isInitialized) {
+            settingsController.refreshTranslateSummary()
         }
         findViewById<View?>(R.id.rootLayout)?.let(::bindLanguageSettings)
         ui.removeCallbacks(refresh)

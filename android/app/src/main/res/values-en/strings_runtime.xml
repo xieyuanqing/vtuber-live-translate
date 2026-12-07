@@ -66,7 +66,7 @@
 
     <!-- MainNavigator Subpage Titles -->
     <string name="rt_subpage_history_detail">History Details</string>
-    <string name="rt_subpage_settings_translate">Translation Service</string>
+    <string name="rt_subpage_settings_translate">Speech Translation Service</string>
     <string name="rt_subpage_settings_subtitle">Subtitles &amp; Overlay</string>
     <string name="rt_subpage_settings_profile_ai">Background Analysis AI</string>
     <string name="rt_subpage_settings_diagnostics">Diagnostics</string>
@@ -147,9 +147,9 @@
     <string name="rt_toast_video_context_cleared">Video context cleared</string>
     <string name="rt_ctx_status_input_changed_cancelled">Input changed; previous analysis cancelled</string>
     <string name="rt_ctx_header_interp_expanded">Session Context · Optional</string>
-    <string name="rt_ctx_header_interp_collapsed">Session Context · Optional ›</string>
+    <string name="rt_ctx_header_interp_collapsed">Session Context · Optional</string>
     <string name="rt_ctx_header_video_expanded">Video Context · Optional</string>
-    <string name="rt_ctx_header_video_collapsed">Video Context · Optional ›</string>
+    <string name="rt_ctx_header_video_collapsed">Video Context · Optional</string>
     <string name="rt_ctx_summary_has_url"> · With link</string>
     <string name="rt_ctx_summary_url_only">Video link entered</string>
     <string name="rt_ctx_btn_fetch_video_context">AI Fetch Video Context</string>
@@ -157,7 +157,7 @@
     <string name="rt_ctx_status_ready_for_review">Ready; review before using in translation</string>
     <string name="rt_ctx_status_applied">Applied to current translation</string>
     <string name="rt_ctx_status_discarded">Result discarded; original content kept</string>
-    <string name="rt_ctx_status_undone">Replacement undone; original content restored</string>
+    <string name="rt_ctx_status_undone">Addition undone; previous content restored</string>
     <string name="rt_ctx_status_no_ai_configured">Context analysis AI is not configured yet</string>
     <string name="rt_ctx_hint_fill_video_or_context">Please enter a video link or some context first</string>
     <string name="rt_ctx_hint_fill_context">Please enter some context first</string>
@@ -170,7 +170,6 @@
     <!-- SessionCoordinator -->
     <string name="rt_toast_session_running_conflict">Currently running \"%1$s\"; please stop it before switching</string>
     <string name="rt_toast_projection_permission_denied">Screen capture permission not granted; internal audio cannot be recorded</string>
-    <string name="rt_toast_fill_gemini_api_key_first">Please fill in Gemini API Key first</string>
     <string name="rt_toast_record_audio_permission_required">Recording permission missing; please grant in system settings</string>
     <string name="rt_toast_overlay_permission_required">Please enable overlay permission; will resume automatically upon return</string>
 
@@ -184,10 +183,9 @@
     <string name="rt_diag_volume_prefix">  Volume: </string>
     <string name="rt_diag_sent_chunks">  Sent: %1$d chunks\n</string>
     <string name="rt_diag_record_prefix">Record: </string>
-    <string name="rt_diag_connection_label">Connection: %1$s</string>
-    <string name="rt_diag_volume_label">Volume: %1$d%%</string>
-    <string name="rt_diag_sent_label">Sent: %1$d chunks</string>
-    <string name="rt_diag_no_credential">No credential selected</string>
+    <string name="rt_diag_source_prefix">src: …</string>
+    <string name="rt_diag_target_prefix">dst: …</string>
+    <string name="rt_settings_translate_current">Current: %1$s · Switchable</string>
     <string name="rt_toast_no_browser">No browser available</string>
     <string name="rt_dialog_tutorial_message">1. Sign in with Google account and visit Google AI Studio\n2. Create or select an existing Google Cloud project\n3. Create API key and copy it\n4. Return to this app and click \"Paste Key\" or enter manually\n\nNote: Free tier available, subject to Google\'s terms.</string>
     <string name="rt_dialog_btn_official_and_pricing">Official &amp; Pricing</string>
@@ -196,24 +194,17 @@
     <string name="rt_dialog_official_pricing_title">Official Docs &amp; Pricing</string>
     <string name="rt_toast_clipboard_empty">Clipboard is empty</string>
     <string name="rt_toast_pasted_key">Key pasted from clipboard</string>
-    <string name="rt_toast_fill_translation_api_key_first">Please enter API Key in Translation Service first</string>
+    <string name="rt_toast_fill_translation_api_key_first">No Gemini API key saved in Speech Translation Service</string>
     <string name="rt_toast_copied_first_gemini_key">First Gemini Key copied (only first key taken)</string>
     <string name="rt_toast_copied_translation_gemini_key">Translation service Gemini Key copied</string>
-    <string name="rt_settings_hint_fill_gemini_key_first">Please enter Gemini API Key first</string>
-    <string name="rt_live_probe_success">Live model connected successfully (audio translation not tested)</string>
+    <string name="rt_live_probe_success">Connection verified (audio translation not tested)</string>
     <string name="rt_test_failed_prefix">Test failed: %1$s</string>
-    <string name="rt_zen_client_restricted">Current free tier is restricted to OpenCode client, not verified in this app; retest or switch service</string>
-    <string name="rt_zen_ready_status">Free model connected (public endpoint): use directly, or tap \"Test analysis service\" to confirm availability</string>
-    <string name="rt_service_option_gemini">Gemini (Official, API Key required)</string>
-    <string name="rt_service_option_custom">Custom Service (Proxy / 3rd party compatible)</string>
     <string name="rt_settings_toast_format_switched">Switched to %1$s; please fetch model list again</string>
     <string name="rt_settings_hint_format_url_mismatch">Switched to %1$s, but current service URL does not seem to match this interface; please verify before fetching models</string>
     <string name="rt_format_gemini_native">Gemini Native</string>
     <string name="rt_format_openai_compatible">OpenAI Compatible</string>
     <string name="rt_settings_hint_fill_custom_url_first">Please enter custom service URL first</string>
-    <string name="rt_settings_fetching_zen_models">Fetching Zen free allowlist models…</string>
     <string name="rt_settings_fetching_models_from_service">Fetching available models from %1$s service…</string>
-    <string name="rt_settings_zen_no_free_models">Remote returned no official free allowlist models; currently unavailable</string>
     <string name="rt_settings_no_models_returned">Remote returned no models; please enter model ID manually</string>
     <string name="rt_settings_models_fetched_count">Fetched %1$d available models</string>
     <string name="rt_settings_fetch_models_failed">Fetch failed: %1$s</string>
@@ -259,6 +250,9 @@
     <string name="rt_update_progress_pct">Source %1$d/%2$d · %3$s\n%4$d%%</string>
     <string name="rt_update_progress_kb">Source %1$d/%2$d · %3$s\nDownloaded %4$d KB</string>
     <string name="rt_update_download_failed">Download failed: %1$s</string>
+    <string name="rt_update_sha256_missing">The update manifest has no sha256, so installation was refused</string>
+    <string name="rt_update_sha256_mismatch">The APK digest does not match, so installation was refused</string>
+    <string name="rt_update_sha256_unreadable">The APK could not be read, so installation was refused</string>
     <string name="rt_update_toast_unknown_sources_required">Please allow installing unknown apps; installation will resume on return</string>
     <string name="rt_update_toast_cannot_open_install_settings">Cannot open install permission settings</string>
     <string name="rt_update_toast_cannot_open_installer">Cannot open installation screen: %1$s</string>

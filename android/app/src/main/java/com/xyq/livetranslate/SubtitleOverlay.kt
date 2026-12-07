@@ -271,6 +271,14 @@ class SubtitleOverlay(
         controlsVisible = visible
         val header = headerRow ?: return
         header.visibility = if (visible && !collapsed) View.VISIBLE else View.GONE
+        syncTopLinePadding()
+    }
+
+    private fun syncTopLinePadding() {
+        val headerVisible = headerRow?.visibility == View.VISIBLE
+        val confirmedVisible = tvConfirmed?.visibility == View.VISIBLE
+        tvConfirmed?.setPadding(0, if (headerVisible) dp(8) else 0, 0, 0)
+        tvCurrent?.setPadding(0, if (headerVisible || confirmedVisible) dp(6) else 0, 0, 0)
     }
 
     private fun togglePause() {
@@ -312,13 +320,10 @@ class SubtitleOverlay(
     }
 
     private fun renderLines() {
+        val showConfirmedSeparately = latestConfirmed.isNotEmpty() && latestCurrent.isNotEmpty()
         tvConfirmed?.apply {
             text = latestConfirmed
-            visibility = if (latestConfirmed.isNotEmpty()) {
-                View.VISIBLE
-            } else {
-                View.GONE
-            }
+            visibility = if (showConfirmedSeparately) View.VISIBLE else View.GONE
         }
         tvCurrent?.apply {
             text = when {
@@ -328,6 +333,7 @@ class SubtitleOverlay(
             }
             visibility = View.VISIBLE
         }
+        syncTopLinePadding()
     }
 
     private fun applyStyleNow() {
@@ -369,15 +375,12 @@ class SubtitleOverlay(
                 radius = 22,
             )
             headerRow?.visibility = if (controlsVisible) View.VISIBLE else View.GONE
-            tvConfirmed?.apply {
-                setTextColor(Color.parseColor("#B8C5D6"))
-                setPadding(0, dp(8), 0, 0)
-            }
+            tvConfirmed?.setTextColor(Color.parseColor("#B8C5D6"))
             tvCurrent?.apply {
                 setTextColor(Color.WHITE)
                 setShadowLayer(3f, 0f, 1f, Color.argb(120, 0, 0, 0))
-                setPadding(0, dp(6), 0, 0)
             }
+            syncTopLinePadding()
             params.width = expandedWidth
             params.height = WindowManager.LayoutParams.WRAP_CONTENT
             params.x = expandedX

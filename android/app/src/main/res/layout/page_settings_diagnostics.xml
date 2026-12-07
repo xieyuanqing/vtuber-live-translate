@@ -13,18 +13,18 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
                     android:paddingHorizontal="@dimen/page_margin"
-                    android:paddingTop="@dimen/space_24"
+                    android:paddingTop="@dimen/space_16"
                     android:paddingBottom="@dimen/page_bottom_padding">
 
-                    <Button
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnBattery"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/LuminousSecondaryButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/btn_battery_whitelist" />
 
                     <com.google.android.material.card.MaterialCardView
-                        style="@style/LuminousOutlinedCard"
+                        style="@style/LuminousCard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_12"

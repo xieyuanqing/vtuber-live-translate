@@ -27,7 +27,6 @@ internal data class UiRuntimeStatus(
     val currentTranslation: String,
     val sourceTail: String,
     val lastSubtitleAtMs: Long,
-    val activeStatusText: String,
     val activeStatusRes: Int,
     val activeStatusColorRes: Int,
     val sampledAtMs: Long,
@@ -61,13 +60,6 @@ internal data class UiRuntimeStatus(
             val conn = StatusBus.connState
             val paused = StatusBus.paused
             val level = StatusBus.audioLevelPct.coerceIn(0, 100)
-            val activeStatusText = when {
-                paused -> "已暂停"
-                conn == "ready" -> "翻译中"
-                conn.startsWith("error") -> "连接出错"
-                conn == "rotating" -> "正在切换连接"
-                else -> "准备连接"
-            }
             val activeStatusRes = when {
                 paused -> R.string.rt_status_paused
                 conn == "ready" -> R.string.rt_status_translating
@@ -102,7 +94,6 @@ internal data class UiRuntimeStatus(
                 currentTranslation = session.currentTranslation,
                 sourceTail = session.sourceTail,
                 lastSubtitleAtMs = session.lastSubtitleAtMs,
-                activeStatusText = activeStatusText,
                 activeStatusRes = activeStatusRes,
                 activeStatusColorRes = activeStatusColorRes,
                 sampledAtMs = sampledAtMs,

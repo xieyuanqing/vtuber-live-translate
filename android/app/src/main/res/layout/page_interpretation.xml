@@ -33,7 +33,7 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="@dimen/space_12"
-                android:paddingVertical="@dimen/space_8">
+                android:paddingVertical="@dimen/grid_4">
 
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
@@ -50,6 +50,7 @@
                         android:id="@+id/acInterpSourceLang"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="@dimen/touch_target"
                         android:background="@android:color/transparent"
                         android:gravity="center"
                         android:inputType="none"
@@ -85,6 +86,7 @@
                         android:id="@+id/acInterpTargetLang"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="@dimen/touch_target"
                         android:background="@android:color/transparent"
                         android:gravity="center"
                         android:inputType="none"
@@ -236,13 +238,7 @@
                     android:layout_marginTop="@dimen/grid_4"
                     android:text="@string/interp_plan_summary_default"
                     android:textColor="@color/text_muted"
-                    android:textSize="12sp" />
-
-                <!-- 保留 ID，默认隐藏，不再展示 prompt 原文。 -->
-                <TextView
-                    android:id="@+id/tvInterpProfile"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
                     android:visibility="gone" />
 
                 <HorizontalScrollView
@@ -262,6 +258,20 @@
                         app:singleSelection="true" />
                 </HorizontalScrollView>
             </LinearLayout>
+
+            <!-- 按服务能力或目标语言限制展示的样式化提示条；独立于场景卡点击。 -->
+            <TextView
+                android:id="@+id/tvInterpProfile"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_12"
+                android:background="@drawable/bg_history_context"
+                android:lineSpacingExtra="2dp"
+                android:paddingHorizontal="@dimen/space_12"
+                android:paddingVertical="10dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
             <!-- 本场背景：默认折叠一行入口。 -->
             <com.google.android.material.card.MaterialCardView
@@ -325,6 +335,15 @@
                             android:textSize="13sp"
                             android:textStyle="bold"
                             android:visibility="gone" />
+
+                        <ImageView
+                            android:id="@+id/ivInterpSessionContextChevron"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_marginStart="@dimen/space_8"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_chevron_right_24"
+                            app:tint="@color/text_muted" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -335,6 +354,7 @@
                         android:visibility="gone">
 
                         <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilInterpSessionContext"
                             style="@style/Field"
                             android:layout_marginTop="@dimen/space_8"
                             android:hint="@string/hint_session_context"
@@ -347,31 +367,27 @@
                                 android:gravity="top"
                                 android:inputType="textCapSentences|textMultiLine"
                                 android:minLines="3"
-                                android:maxLines="7" />
+                                android:maxLines="7"
+                                android:textSize="14sp" />
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnInterpAnalyzeContext"
                             style="@style/LuminousSecondaryButton"
                             android:layout_width="match_parent"
-                            android:layout_height="48dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="@dimen/touch_target"
                             android:layout_marginTop="@dimen/space_12"
                             android:text="@string/interp_btn_ai_organize_context" />
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="@dimen/space_8"
-                            android:text="@string/interp_ai_organize_tip"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
-
                         <LinearLayout
+                            android:id="@+id/rowInterpAnalyzeStatus"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="@dimen/space_8"
                             android:gravity="center_vertical"
-                            android:orientation="horizontal">
+                            android:orientation="horizontal"
+                            android:visibility="gone">
 
                             <TextView
                                 android:id="@+id/tvInterpAnalyzeStatus"

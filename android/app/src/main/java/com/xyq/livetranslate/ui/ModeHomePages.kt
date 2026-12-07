@@ -2,6 +2,8 @@ package com.xyq.livetranslate.ui
 
 import android.content.Context
 import android.content.Intent
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -15,7 +17,10 @@ import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import com.xyq.livetranslate.CaptureService
+import com.xyq.livetranslate.LiveTranslationProvider
+import com.xyq.livetranslate.QwenSessionHints
 import com.xyq.livetranslate.R
 import com.xyq.livetranslate.SceneLibraryStore
 import com.xyq.livetranslate.StatusBus
@@ -57,6 +62,7 @@ internal data class ModeHomeViews(
     val planSummary: TextView,
     val profileSummary: TextView,
     val openSceneLibraryButton: View,
+    val sessionContextLayout: TextInputLayout,
     val sessionContext: TextInputEditText,
     val analyzeContextButton: MaterialButton,
     val analyzeContextStatus: TextView,
@@ -106,6 +112,7 @@ internal data class ModeHomeViews(
                 planSummary = root.findViewById(R.id.tvInterpPlanSummary),
                 profileSummary = root.findViewById(R.id.tvInterpProfile),
                 openSceneLibraryButton = root.findViewById(R.id.btnInterpOpenPlanLibrary),
+                sessionContextLayout = root.findViewById(R.id.tilInterpSessionContext),
                 sessionContext = root.findViewById(R.id.etInterpSessionContext),
                 analyzeContextButton = root.findViewById(R.id.btnInterpAnalyzeContext),
                 analyzeContextStatus = root.findViewById(R.id.tvInterpAnalyzeStatus),
@@ -153,6 +160,7 @@ internal data class ModeHomeViews(
                 planSummary = root.findViewById(R.id.tvVideoPlanSummary),
                 profileSummary = root.findViewById(R.id.tvCurrentProfile),
                 openSceneLibraryButton = root.findViewById(R.id.btnVideoOpenPlanLibrary),
+                sessionContextLayout = root.findViewById(R.id.tilVideoSessionContext),
                 sessionContext = root.findViewById(R.id.etVideoSessionContext),
                 analyzeContextButton = root.findViewById(R.id.btnVideoAnalyzeContext),
                 analyzeContextStatus = root.findViewById(R.id.tvVideoAnalyzeStatus),
@@ -198,9 +206,17 @@ internal class ModeHomeController(
     }
     private var renderedConfirmedTranslations: List<String>? = null
     private var silenceSinceMs = 0L
+    private var renderedProvider: LiveTranslationProvider? = null
 
     fun setup() {
         setupLanguageControls()
+        views.sessionContext.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                if (!LiveTranslationProvider.selected(context).supportsInstructions) updatePlanSummary()
+            }
+        })
         views.planCard.setOnClickListener { openSceneLibrary(mode, returnTabId) }
         views.openSceneLibraryButton.setOnClickListener { openSceneLibrary(mode, returnTabId) }
         views.startButton.setOnClickListener { toggleSession(captureMode) }
@@ -256,6 +272,7 @@ internal class ModeHomeController(
     }
 
     private fun swapLanguages() {
+        if (!LiveTranslationProvider.selected(context).supportsSourceLanguage) return
         if (StatusBus.serviceRunning) {
             Toast.makeText(context, context.getString(R.string.rt_toast_cannot_swap_language_running), Toast.LENGTH_SHORT).show()
             return
@@ -322,6 +339,7 @@ internal class ModeHomeController(
             dropdown.setOnClickListener { dropdown.showDropDown() }
         }
         views.sourceLanguage.setOnItemClickListener { _, _, position, _ ->
+            if (!LiveTranslationProvider.selected(context).supportsSourceLanguage) return@setOnItemClickListener
             val code = TranslationLanguageCatalog.sources.getOrNull(position)?.code
                 ?: return@setOnItemClickListener
             val current = TranslationPlanStore.loadDraft(context, mode)
@@ -339,9 +357,26 @@ internal class ModeHomeController(
 
     private fun renderLanguageControls() {
         val plan = TranslationPlanStore.loadDraft(context, mode)
-        views.sourceLanguage.setText(TranslationLanguageCatalog.source(plan.sourceLanguageCode).label, false)
+        val provider = LiveTranslationProvider.selected(context)
+        renderedProvider = provider
+        val sourceCode = if (provider.supportsSourceLanguage) plan.sourceLanguageCode else "auto"
+        views.sourceLanguage.setText(TranslationLanguageCatalog.source(sourceCode).label, false)
+        views.sourceLanguage.isEnabled = !StatusBus.serviceRunning && provider.supportsSourceLanguage
+        views.sourceLanguage.alpha = if (views.sourceLanguage.isEnabled) 1f else 0.45f
+        views.languageSwapButton.isEnabled = !StatusBus.serviceRunning && provider.supportsSourceLanguage
+        views.languageSwapButton.alpha = if (views.languageSwapButton.isEnabled) 1f else 0.35f
+        views.sessionContextLayout.apply {
+            hint = context.getString(if (provider.supportsPhraseHints) R.string.live_qwen_context_label else R.string.hint_session_context)
+            helperText = context.getString(when {
+                provider.supportsPhraseHints -> R.string.live_qwen_context_hint
+                mode == TranslationMode.INTERPRETATION -> R.string.helper_interp_context
+                else -> R.string.helper_video_context
+            })
+        }
         val targetLabel = TranslationLanguageCatalog.target(plan.targetLanguageCode).label
         views.targetLanguage.setText(targetLabel, false)
+        views.targetLanguage.isEnabled = !StatusBus.serviceRunning
+        views.targetLanguage.alpha = if (views.targetLanguage.isEnabled) 1f else 0.45f
         views.targetLanguageLabel.text = context.getString(R.string.rt_label_target_language, targetLabel)
         updatePlanSummary()
     }
@@ -349,19 +384,56 @@ internal class ModeHomeController(
     private fun updatePlanSummary() {
         val plan = TranslationPlanStore.loadDraft(context, mode)
         val scene = SceneLibraryStore.resolve(context, mode, plan.scenePresetId)
-        // 主页只显示场景名与语言方向；场景提示词不在主页展开。
-        views.planSummary.text = "${scene.label} · ${plan.directionLabel}"
-        views.profileSummary.visibility = View.GONE
-        views.profileSummary.text = ""
+        val provider = LiveTranslationProvider.selected(context)
+        // 主页只显示场景名与语言方向；千问不消费场景提示词时将场景区淡化。
+        views.planCard.alpha = if (provider.supportsInstructions) 1f else 0.55f
+        val sourceCode = if (provider.supportsSourceLanguage) plan.sourceLanguageCode else "auto"
+        val direction = "${TranslationLanguageCatalog.source(sourceCode).label} → " +
+            TranslationLanguageCatalog.target(plan.targetLanguageCode).label
+        views.planSummary.text = "${scene.label} · $direction"
+        val targetSupported = provider.supportsTargetLanguage(plan.targetLanguageCode)
+        views.profileSummary.visibility =
+            if (provider.supportsInstructions && targetSupported) View.GONE else View.VISIBLE
+        if (views.profileSummary.visibility == View.VISIBLE) {
+            views.profileSummary.setBackgroundResource(
+                if (targetSupported) R.drawable.bg_history_context else R.drawable.bg_warning_banner,
+            )
+            views.profileSummary.setTextColor(
+                context.getColor(if (targetSupported) R.color.text_secondary else R.color.warning),
+            )
+        }
+        views.profileSummary.text = buildString {
+            if (!provider.supportsInstructions) {
+                if (provider.supportsPhraseHints) append(context.getString(
+                    R.string.rt_live_capabilities_qwen,
+                    context.getString(provider.labelRes),
+                    QwenSessionHints.parse(views.sessionContext.text?.toString().orEmpty()).size,
+                )) else append(context.getString(provider.descriptionRes))
+            }
+            if (!targetSupported) {
+                if (isNotEmpty()) append("\n")
+                append(context.getString(
+                    R.string.rt_live_unsupported_target,
+                    context.getString(provider.labelRes),
+                    TranslationLanguageCatalog.target(plan.targetLanguageCode).label,
+                ))
+            }
+        }
     }
 
     fun render(status: UiRuntimeStatus) {
+        val provider = LiveTranslationProvider.selected(context)
+        if (provider != renderedProvider) renderLanguageControls()
         val active = status.serviceRunning && status.captureMode == captureMode
         val blockedByOther = status.serviceRunning && !active
         views.idleContent.visibility = if (active) View.GONE else View.VISIBLE
         views.runningContent.visibility = if (active) View.VISIBLE else View.GONE
-        views.sourceLanguage.isEnabled = !status.serviceRunning
+        views.sourceLanguage.isEnabled = !status.serviceRunning && provider.supportsSourceLanguage
+        views.sourceLanguage.alpha = if (views.sourceLanguage.isEnabled) 1f else 0.45f
+        views.languageSwapButton.isEnabled = !status.serviceRunning && provider.supportsSourceLanguage
+        views.languageSwapButton.alpha = if (views.languageSwapButton.isEnabled) 1f else 0.35f
         views.targetLanguage.isEnabled = !status.serviceRunning
+        views.targetLanguage.alpha = if (views.targetLanguage.isEnabled) 1f else 0.45f
         views.startButton.isEnabled = !status.serviceRunning
 
         // 开始按钮被禁用时必须说清原因，并给出去看正在运行的那一边的入口。
@@ -406,11 +478,12 @@ internal class ModeHomeController(
                 val hint = listeningHint(status)
                 if (hint != null) append(" · ").append(hint)
             }
-            views.runningMeta.text = "$direction · $scene"
+            views.runningMeta.text = if (provider.supportsInstructions) "$direction · $scene" else direction
         } else {
             // 同传运行态副状态：静音/聆听提示（C7）。
             views.runningMeta.text = buildString {
-                append("$direction · $scene")
+                val providerName = status.currentKeyLabel.ifBlank { context.getString(provider.labelRes) }
+                append(if (provider.supportsInstructions) "$providerName · $direction · $scene" else "$providerName · $direction")
                 val hint = listeningHint(status)
                 if (hint != null) append(" · ").append(hint)
             }
@@ -419,8 +492,14 @@ internal class ModeHomeController(
         views.elapsed.text = formatRunningElapsed(status.startedAtMs, status.sampledAtMs)
         views.audioLevel.text = "${status.audioLevelPct}%"
         views.audioProgress.progress = status.audioLevelPct
-        renderConfirmedTranslations(status.confirmedTranslations)
-        views.currentTranslation.text = status.currentTranslation.trim()
+        val currentTrimmed = status.currentTranslation.trim()
+        val confirmedForList = if (currentTrimmed.isBlank() && status.confirmedTranslations.isNotEmpty()) {
+            status.confirmedTranslations.dropLast(1)
+        } else {
+            status.confirmedTranslations
+        }
+        renderConfirmedTranslations(confirmedForList)
+        views.currentTranslation.text = currentTrimmed
             .ifBlank { status.confirmedTranslations.lastOrNull().orEmpty() }
             .ifBlank { context.getString(R.string.rt_waiting_translation) }
         views.sourceTail.text = status.sourceTail.trim().ifBlank { context.getString(R.string.rt_waiting_voice_detected) }

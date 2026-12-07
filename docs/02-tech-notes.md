@@ -22,16 +22,16 @@ WebSocket 入口：
 wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=<API_KEY>
 ```
 
-模型：`gemini-3.5-live-translate-preview`
+模型：`gemini-4-live-translate`
 
 ### setup 消息（字段位置是坑，照抄这个结构）
 
 ```json
 {
   "setup": {
-    "model": "models/gemini-3.5-live-translate-preview",
+    "model": "models/gemini-4-live-translate",
     "generationConfig": {
-      "responseModalities": ["AUDIO"],
+      "responseModalities": ["TEXT"],
       "translationConfig": {
         "targetLanguageCode": "zh",
         "echoTargetLanguage": true
@@ -51,8 +51,9 @@ wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.G
 - `translationConfig` 必须在 `generationConfig` 里；放到 setup 顶层 → close 1007
 - `inputAudioTranscription` / `outputAudioTranscription` 必须在 setup 顶层；放进 generationConfig → close 1007
 - `systemInstruction` 放 setup 顶层，可用，对专名识别有实测改善
+- 2026-12 升级至 `gemini-4-live-translate` 后 `responseModalities` 改为 `["TEXT"]`（流式接收 `outputTranscription`，零下行语音流；若上游收敛仅支持 AUDIO 再切回 `["AUDIO"]`）
 
-### 官方文档核对（2026-07-10，[live-translate 专页](https://ai.google.dev/gemini-api/docs/live-api/live-translate) + [模型页](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-live-translate-preview)）
+### 早期文档核对参考（[live-translate 专页](https://ai.google.dev/gemini-api/docs/live-api/live-translate)）
 
 - **云端可调参数就这么多**：`translationConfig` 只有 `targetLanguageCode`（BCP-47，默认 `en`）和 `echoTargetLanguage`（默认 `false`；true=输入已是目标语言时照常复述输出，false=保持沉默）两个字段，外加 `inputAudioTranscription` / `outputAudioTranscription` 两个转写开关。没有 VAD、voice、temperature 等常规 Live API 配置
 - **官方示例把转写开关放 generationConfig 里**，与我们实测的"必须放 setup 顶层"不一致；我们的结构实测可用，不改。若某天升级报 1007，先试官方结构
@@ -134,3 +135,16 @@ wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.G
 - 默认 idle 转正约 2500ms、当前行约 42 字上限（高级设置可调）；idle 只影响「转正写历史」，当前行仍即时渲染。
 - 运行态确认行上限 **80**（`StatusBus` 与 `CaptureService.sessionLines` 一致）。
 - `TranscriptLogger` 把确认段写入 App 私有 `history_v2` JSON；写盘走单线程后台队列，避免阻塞悬浮窗与主界面。
+
+## 千问实时协议（2026-10-06）
+
+参照独立浏览器扩展 `src/content/qwen-live.js` 和[阿里云客户端事件](https://help.aliyun.com/zh/model-studio/live-translator-client-events)、[服务端事件](https://help.aliyun.com/zh/model-studio/live-translator-server-events)。
+
+- URL：`wss://<workspace>.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen3.8-livetranslate-flash-realtime`，也支持 `ap-southeast-1`。Android 用 OkHttp 的 Authorization Bearer 请求头，不需要扩展中的 DNR 授权规则。
+- setup：`session.update` → `session.output_modalities=["text"]`、`session.translation.language`。收到 `session.updated` 才发送音频。
+- 音频：`input_audio_buffer.append` 的 `audio` 为 base64 PCM16 / 16 kHz / mono。
+- 输出：`response.text.delta` 增量追加，`response.text.done` 只补未收到的后缀或没有 delta 时的全文，并确认尾句。按 event_id / response_id 去重，不能按相同文字删除真实复读。
+- 单线程 scheduler 管理连接、收包与发送；采集队列最多 200 块；异常重连回填最近 10 块，仍限制总队列；120 秒轮换先 `session.finish`，等待 finished / close 或 3 秒超时。401/403 等配置错误停止自动重试。
+- 权限前冻结服务、地址和加密 Key；保存 Activity 状态和 Service Intent 只带 Key 密文，Service / 重连不重读当前服务配置。
+- 不新增可复用术语库，不将场景或背景伪装成千问支持的自由文本指令。2.8.0 从本场明确的 `原词 = 译词` 行解析最多 12 对，冻结后写入 `translation.corpus.phrases`；AI 整理先预览、确认后追加。没有迁入浏览器扩展的持久诊断日志。
+- 服务能力、独立设置与客户端工厂统一在 `LiveTranslationProvider`，权限快照还冻结实际 setup 与断句参数。新增客户端见 [09-streaming-providers.md](09-streaming-providers.md)。

@@ -2,6 +2,7 @@ package com.xyq.livetranslate.ui
 
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -225,6 +226,7 @@ internal class MainNavigator(
     }
 
     private var statusBarTop = 0
+    private val baseBottomNavMargin = (views.bottomNav.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
 
     private fun applyWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(views.toolbar) { view, insets ->
@@ -236,7 +238,13 @@ internal class MainNavigator(
         }
         ViewCompat.setOnApplyWindowInsetsListener(views.bottomNav) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.updatePadding(bottom = bars.bottom)
+            (view.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                val targetMargin = baseBottomNavMargin + bars.bottom
+                if (lp.bottomMargin != targetMargin) {
+                    lp.bottomMargin = targetMargin
+                    view.layoutParams = lp
+                }
+            }
             insets
         }
         // 主动请求一次，避免首帧主 Tab 在 toolbar 隐藏后顶进状态栏。

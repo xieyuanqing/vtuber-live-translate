@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.widget.ArrayAdapter
+import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ListPopupWindow
@@ -23,8 +24,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.TextInputLayout
 import com.xyq.livetranslate.AiTextClient
-import com.xyq.livetranslate.GeminiLiveClient
-import com.xyq.livetranslate.OpenCodeZenCatalog
+import com.xyq.livetranslate.LiveTranslationProvider
 import com.xyq.livetranslate.R
 import com.xyq.livetranslate.SettingsStore
 import com.xyq.livetranslate.TranslationMode
@@ -53,8 +53,6 @@ internal data class SettingsViews(
     val btnPasteApiKey: Button,
     val btnTestTranslateConnection: Button,
     val tvTranslateTestStatus: TextView,
-    val btnConnectionOptions: MaterialButton,
-    val connectionOptions: View,
     val btnTranslateAdvanced: MaterialButton,
     val translateAdvanced: View,
     val btnSubtitleAdvanced: MaterialButton,
@@ -63,8 +61,13 @@ internal data class SettingsViews(
     val subtitlePreviewStage: View,
     val subtitlePreviewStageToggle: MaterialButtonToggleGroup,
     val btnSubtitlePreviewLight: MaterialButton,
+    val geminiConnectionOptionsCard: View,
+    val liveProviderPicker: AutoCompleteTextView,
+    val tvLiveProviderHint: TextView,
+    val tilQwenHost: TextInputLayout,
+    val etQwenHost: EditText,
+    val tilLiveKey: TextInputLayout,
     val etApiKeys: EditText,
-    val etBaseUrl: EditText,
     val slFont: Slider,
     val slOpacity: Slider,
     val slLines: Slider,
@@ -73,16 +76,12 @@ internal data class SettingsViews(
     val tvLinesVal: TextView,
     val toggleSecondAiService: MaterialButtonToggleGroup,
     val btnSecondAiServiceGemini: MaterialButton,
-    val btnSecondAiServiceZen: MaterialButton,
     val btnSecondAiServiceCustom: MaterialButton,
     val containerGeminiActions: View,
     val rowSecondAiKey: View,
     val btnUseTranslateKeyForSecondAi: Button,
     val btnSecondAiTutorial: Button,
     val btnPasteSecondAiKey: Button,
-    val containerZenInfo: View,
-    val btnZenDocLink: Button,
-    val btnSecondAiSwitchService: Button,
     val containerCustomFormat: View,
     val tilSecondAiKey: View,
     val tilSecondAiUrl: View,
@@ -113,17 +112,10 @@ internal data class SettingsViews(
     val btnCheckUpdate: Button,
     val tvUpdateStatus: TextView,
     val btnAboutRepo: Button,
-    val tvApiStatus: TextView?,
-    val tvAudioStatus: TextView?,
-    val tvPerfStatus: TextView?,
-    val tvCredentialStatus: TextView?,
+    val tvSettingsTranslateValue: TextView,
 ) {
     companion object {
         fun bind(root: View): SettingsViews {
-            fun optionalText(idName: String): TextView? {
-                val id = root.resources.getIdentifier(idName, "id", root.context.packageName)
-                return if (id == 0) null else root.findViewById(id)
-            }
             return SettingsViews(
                 rowSetTranslate = root.findViewById(R.id.rowSetTranslate),
                 rowSetSubtitle = root.findViewById(R.id.rowSetSubtitle),
@@ -135,8 +127,6 @@ internal data class SettingsViews(
                 btnPasteApiKey = root.findViewById(R.id.btnPasteApiKey),
                 btnTestTranslateConnection = root.findViewById(R.id.btnTestTranslateConnection),
                 tvTranslateTestStatus = root.findViewById(R.id.tvTranslateTestStatus),
-                btnConnectionOptions = root.findViewById(R.id.btnConnectionOptions),
-                connectionOptions = root.findViewById(R.id.connectionOptions),
                 btnTranslateAdvanced = root.findViewById(R.id.btnTranslateAdvanced),
                 translateAdvanced = root.findViewById(R.id.translateAdvanced),
                 btnSubtitleAdvanced = root.findViewById(R.id.btnSubtitleAdvanced),
@@ -145,8 +135,13 @@ internal data class SettingsViews(
                 subtitlePreviewStage = root.findViewById(R.id.subtitlePreviewStage),
                 subtitlePreviewStageToggle = root.findViewById(R.id.toggleSubtitlePreviewStage),
                 btnSubtitlePreviewLight = root.findViewById(R.id.btnSubtitlePreviewLight),
+                geminiConnectionOptionsCard = root.findViewById(R.id.geminiConnectionOptionsCard),
+                liveProviderPicker = root.findViewById(R.id.liveProviderPicker),
+                tvLiveProviderHint = root.findViewById(R.id.tvLiveProviderHint),
+                tilQwenHost = root.findViewById(R.id.tilQwenHost),
+                etQwenHost = root.findViewById(R.id.etQwenHost),
+                tilLiveKey = root.findViewById(R.id.tilLiveKey),
                 etApiKeys = root.findViewById(R.id.etApiKeys),
-                etBaseUrl = root.findViewById(R.id.etBaseUrl),
                 slFont = root.findViewById(R.id.slFont),
                 slOpacity = root.findViewById(R.id.slOpacity),
                 slLines = root.findViewById(R.id.slLines),
@@ -155,16 +150,12 @@ internal data class SettingsViews(
                 tvLinesVal = root.findViewById(R.id.tvLinesVal),
                 toggleSecondAiService = root.findViewById(R.id.toggleSecondAiService),
                 btnSecondAiServiceGemini = root.findViewById(R.id.btnSecondAiServiceGemini),
-                btnSecondAiServiceZen = root.findViewById(R.id.btnSecondAiServiceZen),
                 btnSecondAiServiceCustom = root.findViewById(R.id.btnSecondAiServiceCustom),
                 containerGeminiActions = root.findViewById(R.id.containerGeminiActions),
                 rowSecondAiKey = root.findViewById(R.id.rowSecondAiKey),
                 btnUseTranslateKeyForSecondAi = root.findViewById(R.id.btnUseTranslateKeyForSecondAi),
                 btnSecondAiTutorial = root.findViewById(R.id.btnSecondAiTutorial),
                 btnPasteSecondAiKey = root.findViewById(R.id.btnPasteSecondAiKey),
-                containerZenInfo = root.findViewById(R.id.containerZenInfo),
-                btnZenDocLink = root.findViewById(R.id.btnZenDocLink),
-                btnSecondAiSwitchService = root.findViewById(R.id.btnSecondAiSwitchService),
                 containerCustomFormat = root.findViewById(R.id.containerCustomFormat),
                 tilSecondAiKey = root.findViewById(R.id.tilSecondAiKey),
                 tilSecondAiUrl = root.findViewById(R.id.tilSecondAiUrl),
@@ -195,10 +186,7 @@ internal data class SettingsViews(
                 btnCheckUpdate = root.findViewById(R.id.btnCheckUpdate),
                 tvUpdateStatus = root.findViewById(R.id.tvUpdateStatus),
                 btnAboutRepo = root.findViewById(R.id.btnAboutRepo),
-                tvApiStatus = optionalText("tvApiStatus"),
-                tvAudioStatus = optionalText("tvAudioStatus"),
-                tvPerfStatus = optionalText("tvPerfStatus"),
-                tvCredentialStatus = optionalText("tvCredentialStatus"),
+                tvSettingsTranslateValue = root.findViewById(R.id.tvSettingsTranslateValue),
             )
         }
     }
@@ -214,8 +202,13 @@ internal class SettingsController(
     private val launchIntent: (Intent) -> Unit,
     private val toast: (String) -> Unit,
     private val onCheckUpdate: () -> Unit = {},
+    private val onLiveProviderChanged: () -> Unit = {},
 ) {
+    private var liveProvider = LiveTranslationProvider.selected(context)
+    private var translateRevision = 0
     private var syncingAutoCheckUpdateUi = false
+    private var syncingLiveInputs = false
+    private var refreshTranslateAdvancedDisclosure: (() -> Unit)? = null
 
     fun setup() {
         views.rowSetTranslate.setOnClickListener { openSubPage(R.id.pageSettingsTranslate) }
@@ -225,14 +218,34 @@ internal class SettingsController(
         views.rowSetDiagnostics.setOnClickListener { openSubPage(R.id.pageSettingsDiagnostics) }
         views.rowSetAbout.setOnClickListener { openSubPage(R.id.pageSettingsAbout) }
 
+        refreshTranslateAdvancedDisclosure = setupDisclosure(views.btnTranslateAdvanced, views.translateAdvanced)
+        setupDisclosure(views.btnSubtitleAdvanced, views.subtitleAdvanced)
+
         // 翻译服务
-        views.etApiKeys.setText(SettingsStore.apiKeysRaw(context))
-        views.etBaseUrl.setText(SettingsStore.baseUrl(context))
-        views.btnViewApiKeyTutorial.setOnClickListener { showApiKeyTutorialDialog() }
+        val providers = LiveTranslationProvider.entries
+        views.liveProviderPicker.setAdapter(ArrayAdapter(
+            context, android.R.layout.simple_dropdown_item_1line,
+            providers.map { context.getString(it.labelRes) },
+        ))
+        views.liveProviderPicker.setOnClickListener { views.liveProviderPicker.showDropDown() }
+        renderLiveProvider()
+        views.liveProviderPicker.setOnItemClickListener { _, _, position, _ ->
+            val next = providers[position]
+            if (next == liveProvider) return@setOnItemClickListener
+            persistLiveInputs()
+            liveProvider = next
+            SettingsStore.saveLiveProvider(context, next.id)
+            renderLiveProvider()
+            invalidateTranslateTestStatus()
+            onLiveProviderChanged()
+        }
+        views.btnViewApiKeyTutorial.setOnClickListener {
+            liveProvider.setupGuideUrl?.let(::openExternalUrl) ?: showApiKeyTutorialDialog()
+        }
         views.btnPasteApiKey.setOnClickListener { pasteTranslateApiKey() }
         views.btnTestTranslateConnection.setOnClickListener { testTranslateConnection() }
-        views.etApiKeys.doAfterTextChanged { invalidateTranslateTestStatus() }
-        views.etBaseUrl.doAfterTextChanged { invalidateTranslateTestStatus() }
+        views.etApiKeys.doAfterTextChanged { if (!syncingLiveInputs) invalidateTranslateTestStatus() }
+        views.etQwenHost.doAfterTextChanged { if (!syncingLiveInputs) invalidateTranslateTestStatus() }
 
         // 第二 AI（背景分析）
         setupSecondAiServiceToggle()
@@ -241,13 +254,8 @@ internal class SettingsController(
         views.btnUseTranslateKeyForSecondAi.setOnClickListener { useTranslateKeyForSecondAi() }
         views.btnSecondAiTutorial.setOnClickListener { showApiKeyTutorialDialog() }
         views.btnPasteSecondAiKey.setOnClickListener { pasteSecondAiKey() }
-        views.btnZenDocLink.setOnClickListener { openExternalUrl(OpenCodeZenCatalog.DOCS_URL) }
-        views.btnSecondAiSwitchService.setOnClickListener { showSwitchServiceDialog() }
         views.btnTestSecondAi.setOnClickListener { testSecondAi() }
 
-        setupDisclosure(views.btnConnectionOptions, views.connectionOptions)
-        setupDisclosure(views.btnTranslateAdvanced, views.translateAdvanced)
-        setupDisclosure(views.btnSubtitleAdvanced, views.subtitleAdvanced)
         setupStyleSliders()
         setupParamControls()
         setupAbout()
@@ -255,7 +263,7 @@ internal class SettingsController(
     }
 
     /** 折叠行只靠行尾 chevron 表达状态，标题写在布局里。 */
-    private fun setupDisclosure(button: MaterialButton, content: View) {
+    private fun setupDisclosure(button: MaterialButton, content: View): () -> Unit {
         fun render() {
             val expanded = content.visibility == View.VISIBLE
             button.setIconResource(if (expanded) R.drawable.ic_chevron_down_24 else R.drawable.ic_chevron_right_24)
@@ -266,6 +274,15 @@ internal class SettingsController(
             content.visibility = if (content.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             render()
         }
+        return ::render
+    }
+
+    fun refreshTranslateSummary() {
+        liveProvider = LiveTranslationProvider.selected(context)
+        views.tvSettingsTranslateValue.text = context.getString(
+            R.string.rt_settings_translate_current,
+            context.getString(liveProvider.labelRes),
+        )
     }
 
     fun persistSecondAiInputs() {
@@ -274,17 +291,11 @@ internal class SettingsController(
                 SettingsStore.saveSecondAiGeminiApiKey(context, views.etSecondAiKey.text?.toString().orEmpty())
                 SettingsStore.saveSecondAiGeminiBaseUrl(
                     context,
-                    views.etSecondAiUrl.text?.toString().orEmpty().trim().ifEmpty { SettingsStore.DEFAULT_BASE_URL },
+                    views.etSecondAiUrl.text?.toString().orEmpty().trim().ifEmpty { SettingsStore.DEFAULT_HTTP_BASE_URL },
                 )
                 SettingsStore.saveSecondAiGeminiModel(
                     context,
                     views.etSecondAiModel.text?.toString().orEmpty().trim().ifEmpty { SettingsStore.DEFAULT_GEMINI_MODEL },
-                )
-            }
-            SettingsStore.SERVICE_OPENCODE_ZEN -> {
-                SettingsStore.saveSecondAiZenModel(
-                    context,
-                    views.etSecondAiModel.text?.toString().orEmpty().trim().ifEmpty { OpenCodeZenCatalog.CANDIDATE_MODEL },
                 )
             }
             SettingsStore.SERVICE_CUSTOM -> {
@@ -311,11 +322,7 @@ internal class SettingsController(
         // 这同时是「离开这两个设置页」的钩子（onPause 与 beforeSubPageClosed）：
         // 模型下拉是挂在 WindowManager 上的，页面走了必须收掉，否则悬在别的页面上或泄漏窗口。
         dismissModelPopup()
-        SettingsStore.saveApiKeys(context, views.etApiKeys.text?.toString().orEmpty())
-        SettingsStore.saveBaseUrl(
-            context,
-            views.etBaseUrl.text?.toString().orEmpty().trim().ifEmpty { SettingsStore.DEFAULT_BASE_URL },
-        )
+        persistLiveInputs()
         persistSecondAiInputs()
     }
 
@@ -332,13 +339,37 @@ internal class SettingsController(
             append(context.getString(R.string.rt_diag_volume_prefix)).append(level).append("%")
             append(context.getString(R.string.rt_diag_sent_chunks, state.chunksSent))
             if (state.transcriptPath.isNotEmpty()) append(context.getString(R.string.rt_diag_record_prefix)).append(state.transcriptPath).append("\n")
-            if (state.jaTail.isNotEmpty()) append("ja: …").append(state.jaTail).append("\n")
-            if (state.zhTail.isNotEmpty()) append("zh: …").append(state.zhTail)
+            if (state.jaTail.isNotEmpty()) append(context.getString(R.string.rt_diag_source_prefix)).append(state.jaTail).append("\n")
+            if (state.zhTail.isNotEmpty()) append(context.getString(R.string.rt_diag_target_prefix)).append(state.zhTail)
         }
-        views.tvApiStatus?.text = context.getString(R.string.rt_diag_connection_label, state.connState)
-        views.tvAudioStatus?.text = context.getString(R.string.rt_diag_volume_label, level)
-        views.tvPerfStatus?.text = context.getString(R.string.rt_diag_sent_label, state.chunksSent)
-        views.tvCredentialStatus?.text = state.currentKeyLabel.ifBlank { context.getString(R.string.rt_diag_no_credential) }
+    }
+
+    private fun persistLiveInputs() {
+        liveProvider.saveApiKeys(context, views.etApiKeys.text?.toString().orEmpty())
+        liveProvider.saveEndpoint(context, views.etQwenHost.text?.toString().orEmpty().trim())
+    }
+
+    private fun renderLiveProvider() {
+        syncingLiveInputs = true
+        try {
+            views.liveProviderPicker.setText(context.getString(liveProvider.labelRes), false)
+            views.etApiKeys.setText(liveProvider.apiKeysRaw(context))
+            views.etQwenHost.setText(liveProvider.endpointSetting(context))
+        } finally {
+            syncingLiveInputs = false
+        }
+        views.tilLiveKey.hint = context.getString(liveProvider.keyHintRes)
+        views.tilLiveKey.helperText = context.getString(liveProvider.keyHelperRes)
+        views.tilQwenHost.hint = context.getString(liveProvider.endpointHintRes)
+        views.tilQwenHost.helperText = context.getString(liveProvider.endpointHelperRes)
+        views.geminiConnectionOptionsCard.visibility = if (liveProvider.supportsConnectionTuning) View.VISIBLE else View.GONE
+        views.btnViewApiKeyTutorial.setText(R.string.live_setup_guide)
+        views.tvLiveProviderHint.setText(liveProvider.descriptionRes)
+        if (!liveProvider.supportsConnectionTuning) {
+            views.translateAdvanced.visibility = View.GONE
+            refreshTranslateAdvancedDisclosure?.invoke()
+        }
+        refreshTranslateSummary()
     }
 
     // ================= 翻译连接与教程 =================
@@ -395,7 +426,7 @@ internal class SettingsController(
             return
         }
         views.etApiKeys.setText(text)
-        SettingsStore.saveApiKeys(context, text)
+        persistLiveInputs()
         invalidateTranslateTestStatus()
         toast(context.getString(R.string.rt_toast_pasted_key))
     }
@@ -413,7 +444,8 @@ internal class SettingsController(
     }
 
     private fun useTranslateKeyForSecondAi() {
-        val raw = views.etApiKeys.text?.toString().orEmpty().trim()
+        val raw = if (liveProvider == LiveTranslationProvider.GEMINI) views.etApiKeys.text?.toString().orEmpty().trim()
+            else SettingsStore.apiKeysRaw(context)
         val firstKey = SettingsStore.extractFirstApiKey(raw)
         if (firstKey.isEmpty()) {
             toast(context.getString(R.string.rt_toast_fill_translation_api_key_first))
@@ -433,30 +465,29 @@ internal class SettingsController(
 
     private fun testTranslateConnection() {
         if (translateTesting) return
-        val baseUrl = views.etBaseUrl.text?.toString().orEmpty().trim().ifEmpty { SettingsStore.DEFAULT_BASE_URL }
-        val apiKey = SettingsStore.extractFirstApiKey(views.etApiKeys.text?.toString().orEmpty())
-        if (apiKey.isEmpty()) {
-            renderTranslateTestStatus(true, context.getString(R.string.rt_settings_hint_fill_gemini_key_first))
+        val provider = liveProvider
+        val endpoint = views.etQwenHost.text?.toString().orEmpty().trim()
+        val rawKey = views.etApiKeys.text?.toString().orEmpty().trim()
+        val revision = translateRevision
+        if (rawKey.isEmpty()) {
+            renderTranslateTestStatus(true, context.getString(R.string.live_fill_key_first))
             views.etApiKeys.requestFocus()
             return
         }
         translateTesting = true
         setTranslateTestBusy(true)
-        val testingMsg = context.getString(R.string.live_model_test_testing, GeminiLiveClient.MODEL)
+        val testingMsg = context.getString(R.string.live_model_test_testing, provider.model)
         renderTranslateTestStatus(false, testingMsg)
 
         Thread({
             val result = runCatching {
-                GeminiLiveClient.probeLive(
-                    baseUrl = baseUrl,
-                    apiKey = apiKey,
-                    timeoutMs = 10_000L,
-                )
+                provider.probe(endpoint, rawKey)
             }
             postToUi {
                 translateTesting = false
                 if (!isHostActive()) return@postToUi
                 setTranslateTestBusy(false)
+                if (revision != translateRevision) return@postToUi
                 result.onSuccess {
                     renderTranslateTestStatus(false, context.getString(R.string.rt_live_probe_success))
                 }.onFailure { err ->
@@ -468,6 +499,7 @@ internal class SettingsController(
     }
 
     private fun invalidateTranslateTestStatus() {
+        translateRevision++
         views.tvTranslateTestStatus.visibility = View.GONE
         views.tvTranslateTestStatus.text = ""
     }
@@ -492,6 +524,7 @@ internal class SettingsController(
 
     private var syncingSecondAiFormatUi = false
     private var syncingSecondAiServiceUi = false
+    private var syncingSecondAiInputs = false
     private var cachedSecondAiModels: List<String> = emptyList()
     private var secondAiModelsFetching = false
     private var secondAiModelsRevision = 0
@@ -503,7 +536,6 @@ internal class SettingsController(
         views.toggleSecondAiService.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked || syncingSecondAiServiceUi) return@addOnButtonCheckedListener
             val newService = when (checkedId) {
-                views.btnSecondAiServiceZen.id -> SettingsStore.SERVICE_OPENCODE_ZEN
                 views.btnSecondAiServiceCustom.id -> SettingsStore.SERVICE_CUSTOM
                 else -> SettingsStore.SERVICE_GEMINI
             }
@@ -511,13 +543,19 @@ internal class SettingsController(
             persistSecondAiInputs()
             SettingsStore.saveSecondAiService(context, newService)
             renderSecondAiServiceUi(newService)
-            invalidateSecondAiModels()
+            clearSecondAiTransientState()
         }
+    }
+
+    private fun clearSecondAiTransientState() {
+        secondAiModelsRevision++
+        cachedSecondAiModels = emptyList()
+        renderSecondAiModelsHint(false, "")
+        renderSecondAiTestStatus(false, "")
     }
 
     private fun renderSecondAiServiceUi(service: String) {
         val checkedButtonId = when (service) {
-            SettingsStore.SERVICE_OPENCODE_ZEN -> views.btnSecondAiServiceZen.id
             SettingsStore.SERVICE_CUSTOM -> views.btnSecondAiServiceCustom.id
             else -> views.btnSecondAiServiceGemini.id
         }
@@ -527,70 +565,28 @@ internal class SettingsController(
             syncingSecondAiServiceUi = false
         }
 
-        when (service) {
-            SettingsStore.SERVICE_GEMINI -> {
-                views.containerGeminiActions.visibility = View.VISIBLE
-                views.rowSecondAiKey.visibility = View.VISIBLE
-                views.containerZenInfo.visibility = View.GONE
-                views.containerCustomFormat.visibility = View.GONE
-                views.tilSecondAiKey.visibility = View.VISIBLE
-                views.tilSecondAiUrl.visibility = View.VISIBLE
-                views.tilSecondAiModel.visibility = View.VISIBLE
-                views.tilSecondAiModel.helperText = context.getString(R.string.helper_second_ai_model)
-                views.etSecondAiModel.isEnabled = true
-
-                views.etSecondAiKey.setText(SettingsStore.secondAiGeminiApiKey(context))
-                views.etSecondAiUrl.setText(SettingsStore.secondAiGeminiBaseUrl(context))
-                views.etSecondAiModel.setText(SettingsStore.secondAiGeminiModel(context))
+        syncingSecondAiInputs = true
+        try {
+            when (service) {
+                SettingsStore.SERVICE_GEMINI -> {
+                    views.containerGeminiActions.visibility = View.VISIBLE
+                    views.containerCustomFormat.visibility = View.GONE
+                    views.etSecondAiKey.setText(SettingsStore.secondAiGeminiApiKey(context))
+                    views.etSecondAiUrl.setText(SettingsStore.secondAiGeminiBaseUrl(context))
+                    views.etSecondAiModel.setText(SettingsStore.secondAiGeminiModel(context))
+                }
+                SettingsStore.SERVICE_CUSTOM -> {
+                    views.containerGeminiActions.visibility = View.GONE
+                    views.containerCustomFormat.visibility = View.VISIBLE
+                    views.etSecondAiKey.setText(SettingsStore.secondAiCustomApiKey(context))
+                    views.etSecondAiUrl.setText(SettingsStore.secondAiCustomBaseUrl(context))
+                    views.etSecondAiModel.setText(SettingsStore.secondAiCustomModel(context))
+                    renderSecondAiFormatToggle()
+                }
             }
-            SettingsStore.SERVICE_OPENCODE_ZEN -> {
-                views.containerGeminiActions.visibility = View.GONE
-                views.rowSecondAiKey.visibility = View.GONE
-                views.containerZenInfo.visibility = View.VISIBLE
-                views.containerCustomFormat.visibility = View.GONE
-                views.tilSecondAiKey.visibility = View.GONE
-                views.tilSecondAiUrl.visibility = View.GONE
-                views.tilSecondAiModel.visibility = View.VISIBLE
-                views.tilSecondAiModel.helperText = context.getString(R.string.zen_model_restricted, OpenCodeZenCatalog.CANDIDATE_MODEL)
-                views.etSecondAiModel.isEnabled = false
-
-                views.etSecondAiKey.setText(OpenCodeZenCatalog.PUBLIC_KEY)
-                views.etSecondAiUrl.setText(OpenCodeZenCatalog.BASE_URL)
-                views.etSecondAiModel.setText(SettingsStore.secondAiZenModel(context))
-                renderSecondAiTestStatus(false, context.getString(R.string.rt_zen_ready_status))
-            }
-            SettingsStore.SERVICE_CUSTOM -> {
-                views.containerGeminiActions.visibility = View.GONE
-                views.rowSecondAiKey.visibility = View.VISIBLE
-                views.containerZenInfo.visibility = View.GONE
-                views.containerCustomFormat.visibility = View.VISIBLE
-                views.tilSecondAiKey.visibility = View.VISIBLE
-                views.tilSecondAiUrl.visibility = View.VISIBLE
-                views.tilSecondAiModel.visibility = View.VISIBLE
-                views.tilSecondAiModel.helperText = context.getString(R.string.helper_second_ai_model)
-                views.etSecondAiModel.isEnabled = true
-
-                views.etSecondAiKey.setText(SettingsStore.secondAiCustomApiKey(context))
-                views.etSecondAiUrl.setText(SettingsStore.secondAiCustomBaseUrl(context))
-                views.etSecondAiModel.setText(SettingsStore.secondAiCustomModel(context))
-                renderSecondAiFormatToggle()
-            }
+        } finally {
+            syncingSecondAiInputs = false
         }
-    }
-
-    private fun showSwitchServiceDialog() {
-        val items = arrayOf(context.getString(R.string.rt_service_option_gemini), context.getString(R.string.rt_service_option_custom))
-        MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.btn_switch_service)
-            .setItems(items) { _, which ->
-                val newService = if (which == 0) SettingsStore.SERVICE_GEMINI else SettingsStore.SERVICE_CUSTOM
-                persistSecondAiInputs()
-                SettingsStore.saveSecondAiService(context, newService)
-                renderSecondAiServiceUi(newService)
-                invalidateSecondAiModels()
-            }
-            .setNegativeButton(R.string.dialog_btn_close, null)
-            .show()
     }
 
     private fun setupSecondAiFormatToggle() {
@@ -620,14 +616,11 @@ internal class SettingsController(
         syncingSecondAiFormatUi = false
     }
 
-    /** 切格式最容易留下「选了 OpenAI，地址还是 Google」这种组合，这里直接点破。 */
+    /** 切格式最容易留下「选了 OpenAI，地址还是 Google」这种组合，这里直接点破；Gemini 反代允许任意域名。 */
     private fun warnIfBaseUrlMismatchesFormat(format: AiTextClient.Format) {
         val url = views.etSecondAiUrl.text?.toString().orEmpty().trim()
         val looksLikeGoogle = url.contains("googleapis.com", ignoreCase = true)
-        val mismatched = when (format) {
-            AiTextClient.Format.OPENAI -> looksLikeGoogle || url.isBlank()
-            AiTextClient.Format.GEMINI -> url.isNotBlank() && !looksLikeGoogle
-        }
+        val mismatched = format == AiTextClient.Format.OPENAI && (looksLikeGoogle || url.isBlank())
         if (!mismatched) {
             toast(context.getString(R.string.rt_settings_toast_format_switched, formatLabel(format)))
             return
@@ -645,9 +638,9 @@ internal class SettingsController(
     }
 
     private fun setupSecondAiModelPicker() {
-        views.etSecondAiKey.doAfterTextChanged { invalidateSecondAiModels() }
-        views.etSecondAiUrl.doAfterTextChanged { invalidateSecondAiModels() }
-        views.etSecondAiModel.doAfterTextChanged { renderSecondAiTestStatus(false, "") }
+        views.etSecondAiKey.doAfterTextChanged { if (!syncingSecondAiInputs) invalidateSecondAiModels() }
+        views.etSecondAiUrl.doAfterTextChanged { if (!syncingSecondAiInputs) invalidateSecondAiModels() }
+        views.etSecondAiModel.doAfterTextChanged { if (!syncingSecondAiInputs) renderSecondAiTestStatus(false, "") }
         // 刷新图标就该刷新：每次都重新拉，避免服务端加了模型这边还是旧列表。
         views.btnRefreshSecondAiModels.setOnClickListener { fetchSecondAiModels() }
     }
@@ -674,11 +667,7 @@ internal class SettingsController(
         val revision = secondAiModelsRevision
         secondAiModelsFetching = true
         views.btnRefreshSecondAiModels.isEnabled = false
-        val hintText = if (service == SettingsStore.SERVICE_OPENCODE_ZEN) {
-            context.getString(R.string.rt_settings_fetching_zen_models)
-        } else {
-            context.getString(R.string.rt_settings_fetching_models_from_service, formatLabel(format))
-        }
+        val hintText = context.getString(R.string.rt_settings_fetching_models_from_service, formatLabel(format))
         renderSecondAiModelsHint(false, hintText)
 
         Thread({
@@ -688,11 +677,7 @@ internal class SettingsController(
                     apiKey = apiKey,
                     format = format,
                 )
-                if (service == SettingsStore.SERVICE_OPENCODE_ZEN) {
-                    OpenCodeZenCatalog.filterAvailableFreeModels(rawModels)
-                } else {
-                    rawModels
-                }
+                rawModels
             }
             postToUi {
                 secondAiModelsFetching = false
@@ -702,22 +687,14 @@ internal class SettingsController(
                 result.onSuccess { models ->
                     cachedSecondAiModels = models
                     if (models.isEmpty()) {
-                        if (service == SettingsStore.SERVICE_OPENCODE_ZEN) {
-                            renderSecondAiModelsHint(true, context.getString(R.string.rt_settings_zen_no_free_models))
-                        } else {
-                            renderSecondAiModelsHint(true, context.getString(R.string.rt_settings_no_models_returned))
-                        }
+                        renderSecondAiModelsHint(true, context.getString(R.string.rt_settings_no_models_returned))
                         return@onSuccess
                     }
                     renderSecondAiModelsHint(false, context.getString(R.string.rt_settings_models_fetched_count, models.size))
                     showModelPicker()
                 }.onFailure { error ->
                     val rawMsg = error.message ?: context.getString(R.string.rt_fetch_failed)
-                    val localized = if (service == SettingsStore.SERVICE_OPENCODE_ZEN) {
-                        OpenCodeZenCatalog.localizeZenError(rawMsg, context)
-                    } else {
-                        AiTextClient.sanitizeError(rawMsg)
-                    }
+                    val localized = AiTextClient.sanitizeError(rawMsg)
                     renderSecondAiModelsHint(
                         true,
                         context.getString(R.string.rt_settings_fetch_models_failed, localized),
@@ -797,7 +774,8 @@ internal class SettingsController(
             }
         } else if (service == SettingsStore.SERVICE_GEMINI) {
             if (apiKey.isBlank()) {
-                requireSecondAiKey()
+                renderSecondAiTestStatus(true, context.getString(R.string.rt_settings_hint_fill_key_first))
+                views.etSecondAiKey.requestFocus()
                 return
             }
         }
@@ -812,7 +790,6 @@ internal class SettingsController(
                     apiKey = apiKey,
                     model = model,
                     format = format,
-                    extraHeaders = SettingsStore.secondAiExtraHeaders(context),
                 )
             }
             postToUi {
@@ -823,11 +800,7 @@ internal class SettingsController(
                     renderSecondAiTestStatus(false, context.getString(R.string.rt_settings_second_ai_available, model))
                 }.onFailure { error ->
                     val rawMsg = error.message ?: context.getString(R.string.rt_settings_check_config)
-                    val localized = if (service == SettingsStore.SERVICE_OPENCODE_ZEN) {
-                        OpenCodeZenCatalog.localizeZenError(rawMsg, context)
-                    } else {
-                        AiTextClient.sanitizeError(rawMsg)
-                    }
+                    val localized = AiTextClient.sanitizeError(rawMsg)
                     renderSecondAiTestStatus(
                         true,
                         context.getString(R.string.rt_settings_second_ai_unavailable, localized),
@@ -870,8 +843,13 @@ internal class SettingsController(
 
     private fun invalidateSecondAiModels() {
         secondAiModelsRevision++
+        val hadModels = cachedSecondAiModels.isNotEmpty()
         cachedSecondAiModels = emptyList()
-        renderSecondAiModelsHint(false, context.getString(R.string.rt_settings_hint_config_modified))
+        if (hadModels) {
+            renderSecondAiModelsHint(false, context.getString(R.string.rt_settings_hint_config_modified))
+        } else {
+            renderSecondAiModelsHint(false, "")
+        }
         renderSecondAiTestStatus(false, "")
     }
 
@@ -901,9 +879,10 @@ internal class SettingsController(
 
     private fun renderPreviewStage() {
         val light = views.subtitlePreviewStageToggle.checkedButtonId == views.btnSubtitlePreviewLight.id
-        views.subtitlePreviewStage.setBackgroundColor(
-            context.getColor(if (light) R.color.preview_stage_light else R.color.preview_stage_dark),
-        )
+        views.subtitlePreviewStage.background = GradientDrawable().apply {
+            cornerRadius = 12f * context.resources.displayMetrics.density
+            setColor(context.getColor(if (light) R.color.preview_stage_light else R.color.preview_stage_dark))
+        }
     }
 
     private fun updateStyleLabels() {

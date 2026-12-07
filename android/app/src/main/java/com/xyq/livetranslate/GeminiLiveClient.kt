@@ -34,21 +34,18 @@ import java.util.concurrent.atomic.AtomicInteger
 class GeminiLiveClient(
     private val keyProvider: () -> String,
     private val baseUrl: String,
-    private val prompt: String,
-    private val targetLang: String = TranslationPlan.DEFAULT_TARGET_LANGUAGE,
-    private val echoTargetLanguage: Boolean = true,
+    prompt: String,
+    targetLang: String = TranslationPlan.DEFAULT_TARGET_LANGUAGE,
+    echoTargetLanguage: Boolean = true,
     private val rotateAfterMs: Long = SettingsStore.DEFAULT_ROTATE_SECONDS * 1000L,
-    private val listener: Listener,
-) {
-    interface Listener {
-        fun onState(state: String)
-        fun onInputText(text: String)
-        fun onOutputText(text: String)
-    }
+    private val listener: LiveTranslationClient.Listener,
+    private val setupJson: String = Companion.buildSetupJson(targetLang = targetLang,
+        echoTargetLanguage = echoTargetLanguage, prompt = prompt),
+) : LiveTranslationClient {
 
     companion object {
         private const val TAG = "GeminiLive"
-        const val MODEL = "models/gemini-3.5-live-translate-preview"
+        const val MODEL = "models/gemini-4-live-translate"
         const val WS_PATH =
             "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
         private const val MAX_QUEUE = 200      // 约 20 秒积压上限，超出丢最旧
@@ -91,7 +88,7 @@ class GeminiLiveClient(
                 .put("model", model)
                 .put(
                     "generationConfig", JSONObject()
-                        .put("responseModalities", JSONArray().put("AUDIO"))
+                        .put("responseModalities", JSONArray().put("TEXT"))
                         .put(
                             "translationConfig", JSONObject()
                                 .put("targetLanguageCode", targetLang)
@@ -249,27 +246,31 @@ class GeminiLiveClient(
     @Volatile private var ready = false
     private val generation = AtomicInteger(0)
     @Volatile private var reconnectDelayMs = 1000L
-    // rotateTask / watchdogTask 只在 scheduler 线程与 stop() 里改，volatile 保证可见性
+    // rotateTask / watchdogTask / reconnectTask 只在 scheduler 线程与 stop() 里改，volatile 保证可见性
     @Volatile private var rotateTask: ScheduledFuture<*>? = null
     @Volatile private var watchdogTask: ScheduledFuture<*>? = null
+    @Volatile private var reconnectTask: ScheduledFuture<*>? = null
     private var senderThread: Thread? = null
 
-    fun start() {
+    override fun start() {
         if (!running.compareAndSet(false, true)) return
         senderThread = Thread(::senderLoop, "gemini-sender").also { it.start() }
         runOnScheduler { connect() }
     }
 
-    fun stop() {
+    override fun stop() {
         if (!running.compareAndSet(true, false)) return
         generation.incrementAndGet()
         rotateTask?.cancel(false)
         watchdogTask?.cancel(false)
+        reconnectTask?.cancel(false)
         scheduler.shutdownNow()
         runCatching { ws?.close(1000, "bye") }
         ws = null
         ready = false
         senderThread?.interrupt()
+        runCatching { http.connectionPool.evictAll() }
+        runCatching { http.dispatcher.executorService.shutdown() }
         listener.onState("stopped")
     }
 
@@ -280,7 +281,8 @@ class GeminiLiveClient(
             scheduler.execute {
                 if (!running.get()) return@execute
                 runCatching(block).onFailure { error ->
-                    listener.onState("error:${error.message ?: "connection setup failed"}")
+                    val safe = AiTextClient.sanitizeError(error.message ?: "connection setup failed")
+                    listener.onState("error:$safe")
                     scheduleReconnect(abrupt = true)
                 }
             }
@@ -288,7 +290,7 @@ class GeminiLiveClient(
     }
 
     /** 捕获线程调用：塞入一块 100ms/16k/mono 的 PCM。 */
-    fun feedChunk(chunk: ByteArray) {
+    override fun feedChunk(chunk: ByteArray) {
         if (!running.get()) return
         if (queue.size >= MAX_QUEUE) queue.pollFirst()
         queue.offerLast(chunk)
@@ -301,6 +303,7 @@ class GeminiLiveClient(
         if (!running.get()) return
         ready = false
         rotateTask?.cancel(false) // 取消可能残留的旧轮换任务，防止过期任务乱触发
+        reconnectTask?.cancel(false)
         val gen = generation.incrementAndGet()
         listener.onState(if (gen == 1) "connecting" else "reconnecting")
         val key = keyProvider()
@@ -330,8 +333,7 @@ class GeminiLiveClient(
         }.getOrNull()
     }
 
-    /**
-     * 轮换。fromGen 是触发时的代际：定时任务与 goAway 可能同时排队，
+    /** 轮换。fromGen 是触发时的代际：定时任务与 goAway 可能同时排队，
      * 谁先在 scheduler 上跑谁生效，后到的看到代际已推进就跳过，避免重复轮换。
      */
     private fun rotate(fromGen: Int) {
@@ -344,15 +346,20 @@ class GeminiLiveClient(
         runCatching { old?.close(1000, "rotate") }
     }
 
-    /** 从 WebSocket 回调线程调用；实际重连排到 scheduler 线程串行执行。 */
+    /** 只在 scheduler 线程调用。 */
     private fun scheduleReconnect(abrupt: Boolean) {
         if (!running.get()) return
+        generation.incrementAndGet()
         ready = false
         watchdogTask?.cancel(false)
+        rotateTask?.cancel(false)
+        reconnectTask?.cancel(false)
         if (abrupt) prependOverlap()
         val d = reconnectDelayMs
         reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(15_000L)
-        runCatching { scheduler.schedule({ if (running.get()) connect() }, d, TimeUnit.MILLISECONDS) }
+        reconnectTask = runCatching {
+            scheduler.schedule({ if (running.get()) connect() }, d, TimeUnit.MILLISECONDS)
+        }.getOrNull()
     }
 
     private fun prependOverlap() {
@@ -381,14 +388,20 @@ class GeminiLiveClient(
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             if (gen != generation.get() || !running.get()) return
             Log.w(TAG, "closed by server: $code $reason")
-            scheduleReconnect(abrupt = false)
+            runOnScheduler {
+                if (gen == generation.get()) scheduleReconnect(abrupt = false)
+            }
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             if (gen != generation.get() || !running.get()) return
-            runCatching { Log.w(TAG, "ws failure: ${t.message}") }
-            listener.onState("error:${t.message ?: "unknown"}")
-            scheduleReconnect(abrupt = true)
+            val safeMsg = AiTextClient.sanitizeError(t.message ?: "unknown")
+            runCatching { Log.w(TAG, "ws failure: $safeMsg") }
+            runOnScheduler {
+                if (gen != generation.get()) return@runOnScheduler
+                listener.onState("error:$safeMsg")
+                scheduleReconnect(abrupt = true)
+            }
         }
     }
 
@@ -425,16 +438,10 @@ class GeminiLiveClient(
             ?.takeIf { it.isNotEmpty() }?.let { listener.onInputText(it) }
         sc.optJSONObject("outputTranscription")?.optString("text")
             ?.takeIf { it.isNotEmpty() }?.let { listener.onOutputText(it) }
-        // modelTurn 里的翻译语音块直接忽略，不播放
+        // 当前使用 TEXT 模态不请求语音输出；即使服务端附带 modelTurn 音频块也直接忽略
     }
 
-    private fun buildSetupJson(): String =
-        Companion.buildSetupJson(
-            model = MODEL,
-            targetLang = targetLang,
-            echoTargetLanguage = echoTargetLanguage,
-            prompt = prompt,
-        )
+    private fun buildSetupJson(): String = setupJson
 
     private fun senderLoop() {
         while (running.get()) {
