@@ -1,11 +1,11 @@
 {
-  "versionCode": 41,
-  "versionName": "2.8.0",
-  "title": "流译 2.8.0（Gemini 4 Live、千问 3.8 与体验修复）",
-  "notes": "升级到 Gemini 4 Live 默认优先，同时支持千问 3.8 与多项稳定性/UI 改进。\n\n• 实时服务升级为 Gemini 4 Live（models/gemini-4-live-translate，TEXT 模态）默认优先，保留千问 3.8 LiveTranslate 可选切换与本场词对支持；移除 OpenCode Zen。\n• 修复系统强杀后孤儿历史记录无法删除，并支持启动时自动补齐结束时间；历史列表重构为 RecyclerView。\n• 新增 4 小时超长会话唤醒锁自动续期、Keystore 加解密失败保护与空 Key 防误判、以及应用内更新 APK SHA-256 强校验。\n• 设置与主页信息架构全面去噪，修复多项排版、图标拉伸与服务切换状态即时同步问题。\n\n安装包为 Debug 签名，可覆盖安装同签名旧版。",
-  "apkName": "LiveTranslate-2.8.0.apk",
-  "sha256": "61b093bc43e4003ead9daaf236782aee55152fcafe7abf8d5095de6d5751982c",
+  "versionCode": 42,
+  "versionName": "2.8.1",
+  "title": "流译 2.8.1（修复 Gemini 4 Live 连接异常）",
+  "notes": "修复 v2.8.0 中 Gemini 4 Live 无法正常连接与翻译的问题。\n\n• 将 Gemini 4 Live（models/gemini-4-live-translate）的 responseModalities 从 TEXT 恢复为 AUDIO，修复服务端以 close 1007 拒绝连接的问题；客户端仍仅读取流式译文并忽略语音块。\n• 已同步包含 v2.8.0 的全部改进（千问 3.8 LiveTranslate 可选切换、孤儿历史可删与 RecyclerView 重构、4 小时唤醒锁续期、Keystore 凭据保护、更新包 SHA-256 校验与设置/主页界面去噪）。\n\n安装包为 Debug 签名，可直接覆盖安装同签名旧版。",
+  "apkName": "LiveTranslate-2.8.1.apk",
+  "sha256": "5af935097af4bf51422a6bdd2bb1bc0f344d7be7602045d76916559975dcc573",
   "downloadUrls": [
-    "https://github.com/xieyuanqing/vtuber-live-translate/releases/download/v2.8.0/LiveTranslate-2.8.0.apk"
+    "https://github.com/xieyuanqing/vtuber-live-translate/releases/download/v2.8.1/LiveTranslate-2.8.1.apk"
   ]
 }
