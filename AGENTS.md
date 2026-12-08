@@ -11,7 +11,7 @@
 - 定位是低延迟理解辅助，不追求发布级字幕，不做商店分发。
 - 默认运行形态仍是纯本地：用户填自己的 API Key，无需任何后端。
 
-当前源码版本：`2.8.0` / versionCode `41`。新安装默认 Gemini 4 Live 优先，同时保留千问 3.8 可选配置。
+当前源码版本：`2.8.1` / versionCode `42`。新安装默认 Gemini 4 Live 优先，同时保留千问 3.8 可选配置。
 
 界面语言与翻译方向是两件独立的事：`AppLocale` 控制界面语言（跟随系统 / 简体中文 / English），
 翻译方向由每模式的 `TranslationPlan` 独立保存。**切换界面语言绝不能改变发给模型的 prompt**——
@@ -63,7 +63,7 @@ CaptureService
 |---|---|
 | `MainActivity.kt` / `ui/*.kt` | 四个主页面、设置子页、权限流程、会话快照与各控制器 UI 状态 |
 | `CaptureService.kt` | 前台服务和完整实时音频管线 |
-| `GeminiLiveClient.kt` | Gemini 4 Live setup（`TEXT` 模态）、WebSocket、主动轮换与断线重连 |
+| `GeminiLiveClient.kt` | Gemini 4 Live setup（`AUDIO` 模态，仅取转写忽略语音）、WebSocket、主动轮换与断线重连 |
 | `QwenLiveClient.kt` | 千问 3.8 setup、增量字幕、按协议去重与尾句等待 |
 | `LiveTranslationProvider.kt` / `LiveTranslationClient.kt` | 服务能力、配置冻结、工厂和音频/字幕接口；后续服务从这里接入 |
 | `QwenSessionHints.kt` | 本场显式词对解析，最多 12 对；不恢复持久术语库 |

@@ -9,7 +9,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)
-![Version](https://img.shields.io/badge/version-2.8.0-0058BC)
+![Version](https://img.shields.io/badge/version-2.8.1-0058BC)
 
 [English](README.md) · [下载 APK](https://github.com/xieyuanqing/vtuber-live-translate/releases/latest) · [文档索引](docs/README.md)
 
@@ -81,7 +81,7 @@
 
 ### Gemini 4 Live 优先与千问 3.8 支持（2.8.0）
 
-新安装默认使用 **Gemini 4 Live**（`models/gemini-4-live-translate`，TEXT 模态），其次支持 **千问 3.8 LiveTranslate**（`qwen3.8-livetranslate-flash-realtime`）；已有明确服务选择保留。在「设置 → 语音翻译服务」切换服务、配置凭据或地址并测试握手。Gemini 与千问独立加密保存，同传和视频模式共用所选服务。
+新安装默认使用 **Gemini 4 Live**（`models/gemini-4-live-translate`，AUDIO 模态，读取流式 `outputTranscription` 并忽略下行语音），其次支持 **千问 3.8 LiveTranslate**（`qwen3.8-livetranslate-flash-realtime`）；已有明确服务选择保留。在「设置 → 语音翻译服务」切换服务、配置凭据或地址并测试握手。Gemini 与千问独立加密保存，同传和视频模式共用所选服务。
 
 Gemini 使用主页源/目标语言、场景提示词与本场背景。千问自动识别源语言，采用主页目标语言（简体中文映射为 `zh`，繁体中文在启动前提示不支持），且仅发送主页本场资料中明确的 `原词 = 译词` 词对（最多 12 对），不发送自由文本场景提示词、背景或“同语种复述”设置。千问固定每 120 秒轮换并等待最多 3 秒尾部译文；断线保留有界音频队列并重连。
 
@@ -89,7 +89,7 @@ Gemini 使用主页源/目标语言、场景提示词与本场背景。千问自
 
 背景分析已移除 OpenCode Zen 免费入口、固定接入点、模型目录和专用请求头，仅保留 Gemini 与自定义接口。旧版选中过已移除服务的安装会显示 Gemini 配置，需检查自己的 Key 后再发起分析。
 
-当前版本为 **2.8.0 / 41**。连接测试只确认协议握手，真实音频、翻译质量及手机长会话仍需使用个人账号在真机实测。
+当前版本为 **2.8.1 / 42**。连接测试只确认协议握手，真实音频、翻译质量及手机长会话仍需使用个人账号在真机实测。
 
 ## 快速开始
 
@@ -189,11 +189,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 当前状态
 
-当前版本 **v2.8.0（versionCode 41）**。
+当前版本 **v2.8.1（versionCode 42）**。
 
-本版将 Gemini Live 升级到 **Gemini 4**、补强历史与安全稳定性，并对全界面做了整理去噪：
+本版在 v2.8.0 基础上紧急修复 Gemini 4 Live 模态问题：
 
-- **Gemini 4 Live（TEXT 模态）默认优先，千问 3.8 次之** — 从已下线的 `gemini-3.5-live-translate-preview` 升级到 `models/gemini-4-live-translate`（`responseModalities: ["TEXT"]`），抽离 `LiveTranslationProvider` / `LiveTranslationClient` 接口，移除 OpenCode Zen，并为千问接入本场 `原词 = 译词` 词对。
+- **v2.8.1 紧急修复 — Gemini 4 Live 模态恢复为 AUDIO** — 实测确认 `models/gemini-4-live-translate` 会以 WebSocket close `1007` 拒绝 `["TEXT"]`，本版恢复为 `["AUDIO"]`（客户端仍只取流式 `outputTranscription` 并忽略语音块），恢复正常连接与翻译。
+- **Gemini 4 Live（AUDIO 模态）默认优先，千问 3.8 次之** — 从已下线的 `gemini-3.5-live-translate-preview` 升级到 `models/gemini-4-live-translate`（`responseModalities: ["AUDIO"]`），抽离 `LiveTranslationProvider` / `LiveTranslationClient` 接口，移除 OpenCode Zen，并为千问接入本场 `原词 = 译词` 词对。
 - **设置页与主页去噪整理** — 设置首页重整为「翻译 / 应用与系统」两组并更换语义图标；统一语音翻译服务与背景分析 AI 的字段顺序、间距与按钮主次；修复 48dp 拉伸箭头、按钮挤压折行、千问能力说明条裸样式与误跳场景库等问题，并消除运行态和悬浮窗的句末重复展示。
 - **可靠性、历史与更新校验补强** — 历史列表改用 `RecyclerView`；修复系统强杀进程后孤儿历史记录无法删除并在启动时自动补齐结束时间；新增 4 小时超长会话唤醒锁续期、Keystore 加解密失败保护与空 Key 防误判，以及应用内更新安装包 SHA-256 强校验。
 

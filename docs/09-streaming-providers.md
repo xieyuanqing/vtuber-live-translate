@@ -1,10 +1,10 @@
 # 流式翻译服务接入边界
 
-当前版本：2.8.0 / 41，本地内测。
+当前版本：2.8.1 / 42。
 
 ## 现在如何分工
 
-`LiveTranslationProvider` 集中服务能力、设置字段说明、独立凭据存取、握手测试、启动配置冻结和客户端创建。设置下拉直接来自服务列表；当前顺序为默认 **Gemini 4**（`models/gemini-4-live-translate`，TEXT 模态），其次 **千问 3.8**（`qwen3.8-livetranslate-flash-realtime`）。
+`LiveTranslationProvider` 集中服务能力、设置字段说明、独立凭据存取、握手测试、启动配置冻结和客户端创建。设置下拉直接来自服务列表；当前顺序为默认 **Gemini 4**（`models/gemini-4-live-translate`，AUDIO 模态），其次 **千问 3.8**（`qwen3.8-livetranslate-flash-realtime`）。
 
 `LiveTranslationClient` 是音频管线实际使用的接口：`start()`、`feedChunk(ByteArray)`、`stop()`，以及状态、原文、译文、输出结束回调。输入是 PCM16 little-endian / 16 kHz / mono，每块 100 ms。具体服务如果需要不同格式，应在对应客户端内转换，不改麦克风与内录权限流程。
 

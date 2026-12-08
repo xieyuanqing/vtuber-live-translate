@@ -2,6 +2,20 @@
 
 倒序排列，最新在上。每完成一步（或踩一个值得记的坑）加一条。
 
+## 2026-12-09 · 修复 Gemini 4 Live 模态（TEXT → AUDIO）并发布 v2.8.1（versionCode 42）
+
+**改动与原因**：对照 `D:\live-translate-extension` 提交 `82a2f72` 的真实 API 验证结果，`models/gemini-4-live-translate` 拒绝 `responseModalities: ["TEXT"]`（WebSocket close `1007`）；将 `GeminiLiveClient.buildSetupJson()` 恢复为 `["AUDIO"]`，继续读取流式 `outputTranscription` 并忽略 `modelTurn` 语音块，同步修正回归测试（`GeminiLiveProbeTest`、`LiveTranslationProviderTest`）与文档（`docs/02-tech-notes.md`、`AGENTS.md`、`CLAUDE.md`、`README.md`、`README.zh-CN.md`、`docs/09-streaming-providers.md`），并将版本升至 `2.8.1 / 42`（同步 `android/app/build.gradle.kts`、`WebPageReaderClient` UA 与 `update.json`）。
+
+**真实验证**：
+
+- 先更新 `GeminiLiveProbeTest` 与 `LiveTranslationProviderTest` 期望为 `AUDIO` 并在修复前运行定向单测，13 项测试中对应 2 项按预期失败（`ComparisonFailure: expected:<[AUDIO]> but was:<[TEXT]>`）；修改 `GeminiLiveClient.kt` 后复跑定向单测通过。
+- 用户在真机覆盖安装修复版调试包实测，Gemini 4 Live 已能正常识别且不报错。
+- 2.8.1 全量验证 `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` 通过：`29` 个测试套件共 `193` 项单元测试全部通过（`0 failures / 0 errors / 0 skipped`），`lintDebug` `0 errors / 39 warnings`。
+- `git grep` 核对生产源码与当前文档已无 `"TEXT"` 模态残留；`git diff --check` 与 `update.json` JSON 校验通过。
+- 发布产物：`LiveTranslate-2.8.1.apk`（同 `android/app/build/outputs/apk/debug/app-debug.apk`）；`aapt2 dump badging` 确认 `com.xyq.livetranslate`、`2.8.1 / 42`、`minSdkVersion: 29`、`targetSdkVersion: 35`；`apksigner verify` 通过（Debug 证书 SHA-256 `810d450032fd66f1227b8fa611b48e23469583eb7223f9bcf73414540f4046c4`）；安装包 SHA-256：`5af935097af4bf51422a6bdd2bb1bc0f344d7be7602045d76916559975dcc573`（已同步写入 `update.json`）。
+
+**边界**：已完成用户真机基础识别验证；长会话多轮换与千问真机实测仍视个人账号而定。
+
 ## 2026-12-08 · 对齐 Gemini 4 Live 默认优先级、移植关键修复并发布 v2.8.0（versionCode 41）
 
 **改动与原因**：对照独立浏览器扩展已完成修复的 Gemini 4 Live 方案更新流译 Android App（不修改浏览器扩展目录），同步完成一轮代码与 UI 全面审查修复：

@@ -31,7 +31,7 @@ wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.G
   "setup": {
     "model": "models/gemini-4-live-translate",
     "generationConfig": {
-      "responseModalities": ["TEXT"],
+      "responseModalities": ["AUDIO"],
       "translationConfig": {
         "targetLanguageCode": "zh",
         "echoTargetLanguage": true
@@ -51,7 +51,7 @@ wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.G
 - `translationConfig` 必须在 `generationConfig` 里；放到 setup 顶层 → close 1007
 - `inputAudioTranscription` / `outputAudioTranscription` 必须在 setup 顶层；放进 generationConfig → close 1007
 - `systemInstruction` 放 setup 顶层，可用，对专名识别有实测改善
-- 2026-12 升级至 `gemini-4-live-translate` 后 `responseModalities` 改为 `["TEXT"]`（流式接收 `outputTranscription`，零下行语音流；若上游收敛仅支持 AUDIO 再切回 `["AUDIO"]`）
+- 2026-12 升级至 `gemini-4-live-translate`，`responseModalities` 必须保持 `["AUDIO"]`（实测服务端会以 close 1007 拒绝 `["TEXT"]`），客户端流式读取 `outputTranscription` 并忽略 `modelTurn` 语音块；`gemini-4-live-translate` 已正式支持在 setup 顶层传 `systemInstruction`
 
 ### 早期文档核对参考（[live-translate 专页](https://ai.google.dev/gemini-api/docs/live-api/live-translate)）
 

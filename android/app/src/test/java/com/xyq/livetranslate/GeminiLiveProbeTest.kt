@@ -55,7 +55,7 @@ class GeminiLiveProbeTest {
     }
 
     @Test
-    fun buildSetupJsonContainsLiveModelAndTextModalities() {
+    fun buildSetupJsonContainsLiveModelAndAudioModalities() {
         val setupStr = GeminiLiveClient.buildSetupJson(
             model = GeminiLiveClient.MODEL,
             targetLang = "zh-CN",
@@ -70,7 +70,12 @@ class GeminiLiveProbeTest {
 
         val genConfig = setup.getJSONObject("generationConfig")
         val modalities = genConfig.getJSONArray("responseModalities")
-        assertEquals("TEXT", modalities.getString(0))
+        assertEquals(1, modalities.length())
+        assertEquals("AUDIO", modalities.getString(0))
+        assertTrue(setup.has("inputAudioTranscription"))
+        assertTrue(setup.has("outputAudioTranscription"))
+        assertFalse(genConfig.has("inputAudioTranscription"))
+        assertFalse(genConfig.has("outputAudioTranscription"))
 
         val transConfig = genConfig.getJSONObject("translationConfig")
         assertEquals("zh-CN", transConfig.getString("targetLanguageCode"))

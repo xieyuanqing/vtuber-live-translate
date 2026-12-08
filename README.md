@@ -9,7 +9,7 @@ Microphone interpretation · In-app audio capture · System overlay subtitles
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)
-![Version](https://img.shields.io/badge/version-2.8.0-0058BC)
+![Version](https://img.shields.io/badge/version-2.8.1-0058BC)
 
 [简体中文](README.zh-CN.md) · [Download APK](https://github.com/xieyuanqing/vtuber-live-translate/releases/latest) · [Docs](docs/README.md)
 
@@ -81,7 +81,7 @@ Background analysis AI is a separate path and never touches the real-time audio 
 
 ### Gemini 4 Live first & Qwen 3.8 option (2.8.0)
 
-New installations default to **Gemini 4 Live** (`models/gemini-4-live-translate` with `responseModalities: ["TEXT"]`), while **Qwen 3.8 LiveTranslate** (`qwen3.8-livetranslate-flash-realtime`) is available as the second option. Existing service selections are preserved. Choose **Settings → Speech Translation Service** to switch services, configure credentials/endpoints, and test the handshake. Gemini and Qwen keep independent Android Keystore-encrypted credentials, and both Live and Video modes share the selected service.
+New installations default to **Gemini 4 Live** (`models/gemini-4-live-translate` with `responseModalities: ["AUDIO"]`, reading streaming `outputTranscription` and ignoring generated audio), while **Qwen 3.8 LiveTranslate** (`qwen3.8-livetranslate-flash-realtime`) is available as the second option. Existing service selections are preserved. Choose **Settings → Speech Translation Service** to switch services, configure credentials/endpoints, and test the handshake. Gemini and Qwen keep independent Android Keystore-encrypted credentials, and both Live and Video modes share the selected service.
 
 Gemini uses your home source/target languages, scene prompt, and session background. Qwen detects the source language automatically, uses your selected target (Simplified Chinese maps to `zh`; Traditional Chinese is rejected before capture starts), and only sends explicit `source = translation` pairs (up to 12) in `corpus.phrases` — free-form scene prompts, session background and the Gemini echo option are not sent to Qwen. Qwen rotates every 120 seconds with a finish event and up to 3 seconds tail wait; reconnections retain a bounded audio queue.
 
@@ -91,7 +91,7 @@ Session material accepts explicit `source = translation` pairs, up to 12. AI ana
 
 `LiveTranslationClient` and the provider registry separate protocol handling from capture, permissions, subtitles and history. Future Microsoft or Doubao integrations can add a client and registry entry. [Integration guide (Chinese)](docs/09-streaming-providers.md).
 
-Current version: **2.8.0 / 41**. A connection test only verifies the handshake; real audio, quality and long phone sessions still require live testing with your own account.
+Current version: **2.8.1 / 42**. A connection test only verifies the handshake; real audio, quality and long phone sessions still require live testing with your own account.
 
 ## Getting started
 
@@ -191,11 +191,12 @@ Full index in [docs/README.md](docs/README.md). Most of it is written in Chinese
 
 ## Current status
 
-Current version **v2.8.0 (versionCode 41)**.
+Current version **v2.8.1 (versionCode 42)**.
 
-This release upgrades Gemini Live to **Gemini 4**, improves stability/security, and cleans up the UI:
+This release fixes the Gemini 4 Live modality regression on top of v2.8.0:
 
-- **Gemini 4 Live (TEXT modality) as default, Qwen 3.8 secondary** — upgraded from the removed `gemini-3.5-live-translate-preview` to `models/gemini-4-live-translate` (`responseModalities: ["TEXT"]`), added `LiveTranslationProvider` / `LiveTranslationClient` abstraction, removed OpenCode Zen, and supported per-session `source = translation` pairs for Qwen.
+- **v2.8.1 hotfix — Gemini 4 Live modality fix** — restored `responseModalities` from `["TEXT"]` to `["AUDIO"]` after live testing confirmed `models/gemini-4-live-translate` closes `TEXT` sessions with code `1007` (audio chunks remain ignored; subtitles come from streaming `outputTranscription`).
+- **Gemini 4 Live (AUDIO modality) as default, Qwen 3.8 secondary** — upgraded from the removed `gemini-3.5-live-translate-preview` to `models/gemini-4-live-translate` (`responseModalities: ["AUDIO"]`), added `LiveTranslationProvider` / `LiveTranslationClient` abstraction, removed OpenCode Zen, and supported per-session `source = translation` pairs for Qwen.
 - **Settings & Home UI cleanup** — reorganized Settings into **Translation** and **App & System**, unified Speech Translation Service and Background Analysis AI field ordering/spacing/button hierarchy, fixed stretched chevron icons and wrapping action links, styled Qwen capability notices cleanly without mis-tapping into the scene library, and deduplicated end-of-sentence repeats in both the in-app stream and overlay.
 - **Reliability, history & update hardening** — converted the History list to `RecyclerView`, fixed deletion of interrupted sessions killed by the OS (with orphan `endedAt` repair on launch), added 4h WakeLock auto-renewal for long sessions, protected Keystore credentials against empty-key misdetection or unreadable overwrite, and enforced APK SHA-256 verification before in-app update installation.
 

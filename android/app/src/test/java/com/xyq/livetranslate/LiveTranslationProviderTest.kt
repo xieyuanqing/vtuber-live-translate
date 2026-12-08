@@ -86,7 +86,7 @@ class LiveTranslationProviderTest {
         assertTrue(frozen.phrases.isEmpty())
         val setup = JSONObject(frozen.setupJson).getJSONObject("setup")
         assertEquals("models/gemini-4-live-translate", setup.getString("model"))
-        assertEquals("TEXT", setup.getJSONObject("generationConfig").getJSONArray("responseModalities").getString(0))
+        assertEquals("AUDIO", setup.getJSONObject("generationConfig").getJSONArray("responseModalities").getString(0))
         assertEquals("固定指令", setup.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text"))
         assertFalse(setup.getJSONObject("generationConfig").getJSONObject("translationConfig").getBoolean("echoTargetLanguage"))
     }

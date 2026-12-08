@@ -88,7 +88,7 @@ class GeminiLiveClient(
                 .put("model", model)
                 .put(
                     "generationConfig", JSONObject()
-                        .put("responseModalities", JSONArray().put("TEXT"))
+                        .put("responseModalities", JSONArray().put("AUDIO"))
                         .put(
                             "translationConfig", JSONObject()
                                 .put("targetLanguageCode", targetLang)
@@ -438,7 +438,7 @@ class GeminiLiveClient(
             ?.takeIf { it.isNotEmpty() }?.let { listener.onInputText(it) }
         sc.optJSONObject("outputTranscription")?.optString("text")
             ?.takeIf { it.isNotEmpty() }?.let { listener.onOutputText(it) }
-        // 当前使用 TEXT 模态不请求语音输出；即使服务端附带 modelTurn 音频块也直接忽略
+        // modelTurn 里的翻译语音块直接忽略，不播放
     }
 
     private fun buildSetupJson(): String = setupJson
